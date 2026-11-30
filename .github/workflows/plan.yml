@@ -1,0 +1,189 @@
+# =============================================================================
+# Terraform PR Check & Safe Plan
+# - main 대상 PR마다 정적 검사(fmt·common_variables·validate)와 읽기 전용 plan을 자동 실행
+# - 목적: 리뷰어가 apply 전에 "무엇이 바뀌는지"를 안전하게 확인 (apply는 항상 사람이 수동 실행)
+# =============================================================================
+name: Terraform PR Check & Safe Plan
+
+# [트리거] main 대상 PR에서, Terraform 코드·CI 설정이 바뀐 경우에만 실행
+# - 문서·템플릿만 바뀐 PR은 실행하지 않아 Actions 시간 절약
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "bootstrap/**"
+      - "envs/**"
+      - "modules/**"
+      - ".tflint.hcl"
+      - ".terraform-version"
+      - "Makefile"
+      - "tfvars/**"
+
+# [권한] 최소 권한 원칙
+# - contents: read → 코드 체크아웃만
+# - id-token: write → AWS OIDC / GCP WIF 단기 토큰 발급 (장기 액세스 키를 시크릿에 두지 않기 위함)
+# - pull-requests: write → PR에 결과 표시용
+permissions:
+  contents: read
+  id-token: write
+  pull-requests: write
+
+# [public 레포 보안 원칙]
+# - pull_request_target 사용 금지 (포크 PR 코드가 시크릿·쓰기 권한으로 실행되는 것 방지)
+# - plan 파일을 Artifact로 업로드 금지 (속성값이 평문으로 담김)
+# - 로그에는 변경 개수와 리소스 주소/액션 목록만 출력 (속성값·ID·ARN·IP 출력 금지)
+
+jobs:
+  # [1단계] 정적 검사: 자격증명 없이 실행 → 포크 PR 포함 모든 PR에서 실행
+  # - .tf 파일이 아직 없는 초기 스캐폴드 상태에서는 Makefile이 SKIP 처리해 통과
+  static-checks:
+    name: Static Checks (fmt, common_variables, validate 4 roots)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # .terraform-version 파일로 버전 고정 → 로컬·CI가 같은 Terraform 버전 사용
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version_file: .terraform-version
+
+      - name: Check formatting
+        run: terraform fmt -check -recursive
+
+      # 루트·하위 모듈의 common_variables.tf가 모두 동일한지 해시 비교 (한 곳만 고치는 실수 방지)
+      - name: Check common_variables.tf consistency across roots and child modules
+        run: make check-common-vars
+
+      # 4개 루트를 backend 없이 init 후 validate (원격 state 접근 없음)
+      - name: Validate 4 roots (bootstrap/aws, bootstrap/gcp, envs/aws-prod, envs/gcp-prod)
+        run: make validate-all
+
+  # [2단계] 읽기 전용 plan: 정적 검사 통과 후 클라우드 읽기 전용 자격증명으로 실행
+  plan:
+    name: Safe Read-Only Plan
+    needs: static-checks
+    # 포크 PR은 OIDC/WIF 신뢰 대상이 아니므로 plan 생략 (정적 검사만)
+    # - secrets.* 는 if: 조건에 쓰지 않음 (평가 시점 문제·노출 위험), 레포 이름 비교로 판단
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    # [매트릭스] 4개 루트를 병렬 실행, watch 정규식에 해당하는 파일이 바뀐 루트만 실제 plan
+    # - fail-fast: false → 한 루트가 실패해도 나머지 루트 결과는 끝까지 확인
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - root: bootstrap/aws
+            cloud: aws
+            tfvars_key: bootstrap-aws
+            watch: "^bootstrap/aws/|^modules/naming/"
+          - root: bootstrap/gcp
+            cloud: gcp
+            tfvars_key: bootstrap-gcp
+            watch: "^bootstrap/gcp/|^modules/naming/"
+          - root: envs/aws-prod
+            cloud: aws
+            tfvars_key: aws-prod
+            watch: "^envs/aws-prod/|^modules/aws/|^modules/naming/"
+          - root: envs/gcp-prod
+            cloud: gcp
+            tfvars_key: gcp-prod
+            watch: "^envs/gcp-prod/|^modules/gcp/|^modules/naming/"
+    # 같은 PR·같은 루트에 새 커밋이 오면 이전 plan 취소 (최신 커밋 기준 결과만 유지)
+    concurrency:
+      group: plan-${{ matrix.tfvars_key }}-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        # 전체 이력 필요: base 브랜치와 diff로 변경 루트를 판별하기 위함
+        with:
+          fetch-depth: 0
+
+      # 변경 파일이 이 루트의 watch 범위에 없으면 run=false → 이후 단계 모두 생략 (job은 성공 처리)
+      - name: Detect changed root
+        id: changed
+        run: |
+          if git diff --name-only origin/${{ github.base_ref }}...HEAD | grep -Eq "${{ matrix.watch }}"; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Terraform
+        if: steps.changed.outputs.run == 'true'
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version_file: .terraform-version
+          # wrapper 끔: plan 출력이 로그에 그대로 찍히지 않게 하고 exit code를 정확히 받기 위함
+          terraform_wrapper: false
+
+      # AWS: GitHub OIDC로 읽기 전용 Role 위임 (Role ARN은 시크릿이 아닌 레포 변수 vars.* 로 관리)
+      - name: Configure AWS Read-Only OIDC Credentials
+        if: steps.changed.outputs.run == 'true' && matrix.cloud == 'aws'
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_CI_PLAN_ROLE_ARN }}
+          aws-region: ap-northeast-2
+
+      # GCP: Workload Identity Federation으로 읽기 전용 SA 위임 (키 파일 없음)
+      - name: Authenticate GCP Read-Only WIF Credentials
+        if: steps.changed.outputs.run == 'true' && matrix.cloud == 'gcp'
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_CI_PLAN_SA_EMAIL }}
+
+      # tfvars(Tier 2·3)를 state 버킷에서 받아 plan 실행
+      # - -lock=false: PR plan이 state 잠금을 잡아 다른 사람의 apply를 막지 않게 함
+      # - plan 상세 로그는 버리고(>/dev/null) 실패 시 exit code만 출력 → 민감 값 노출 방지
+      # - tfvars·plan 파일은 사용 직후 삭제
+      - name: Fetch tfvars and run safe plan (-lock=false)
+        if: steps.changed.outputs.run == 'true'
+        env:
+          AWS_STATE_BUCKET: ${{ vars.AWS_STATE_BUCKET }}
+          GCP_STATE_BUCKET: ${{ vars.GCP_STATE_BUCKET }}
+        run: |
+          set -euo pipefail
+          root="${{ matrix.root }}"
+          cloud="${{ matrix.cloud }}"
+          area="${{ matrix.tfvars_key }}"
+          if [ "$cloud" = "aws" ]; then
+            aws s3 cp "s3://${AWS_STATE_BUCKET}/tfvars/aws-common.tfvars" "${root}/aws-common.tfvars" --quiet
+            aws s3 cp "s3://${AWS_STATE_BUCKET}/tfvars/${area}/terraform.tfvars" "${root}/terraform.tfvars" --quiet
+          else
+            gcloud storage cp "gs://${GCP_STATE_BUCKET}/tfvars/gcp-common.tfvars" "${root}/gcp-common.tfvars" --quiet
+            gcloud storage cp "gs://${GCP_STATE_BUCKET}/tfvars/${area}/terraform.tfvars" "${root}/terraform.tfvars" --quiet
+          fi
+
+          if [ "$cloud" = "aws" ]; then state_bucket="${AWS_STATE_BUCKET}"; else state_bucket="${GCP_STATE_BUCKET}"; fi
+          terraform -chdir="${root}" init -input=false -backend-config="bucket=${state_bucket}" >/dev/null
+          set +e
+          terraform -chdir="${root}" plan -lock=false -input=false -no-color \
+            -var-file=../../tfvars/common.tfvars -var-file="${cloud}-common.tfvars" -var-file=terraform.tfvars \
+            -out=ci.tfplan >/dev/null 2>plan.err
+          rc=$?
+          set -e
+          rm -f "${root}/${cloud}-common.tfvars" "${root}/terraform.tfvars" plan.err
+
+          if [ "$rc" -ne 0 ]; then
+            echo "Plan failed for ${root} (exit code ${rc}). Detailed logs are masked for public repo safety."
+            exit "$rc"
+          fi
+
+          terraform -chdir="${root}" show -json ci.tfplan > "${root}/ci.tfplan.json"
+          echo "### Plan Summary: \`${root}\`"
+          jq -r '
+            .resource_changes // [] |
+            map(select(.change.actions != ["no-op"] and .change.actions != ["read"])) |
+            if length == 0 then
+              "No changes."
+            else
+              "Total changes: \(length)\n" +
+              (map("- `\(.address)`: \(.change.actions | join(","))") | join("\n"))
+            end
+          ' "${root}/ci.tfplan.json"
+
+          # plan 파일 즉시 삭제 (Artifact 업로드 금지, tfvars는 plan 직후 이미 삭제됨)
+          rm -f "${root}/ci.tfplan" "${root}/ci.tfplan.json"
