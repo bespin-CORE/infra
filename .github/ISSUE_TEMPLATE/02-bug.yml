@@ -1,4 +1,4 @@
-name: 버그
+name: 버그 리포트
 description: 의도와 다르게 동작하는 것
 title: "[버그] "
 labels: ["bug"]
