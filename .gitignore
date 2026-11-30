@@ -47,6 +47,13 @@ terraform.rc
 !tfvars/common.tfvars
 !.terraform.lock.hcl
 
+# [키 파일] GCP 서비스 계정 JSON 키·SSH/TLS 개인키가 실수로 커밋되는 것 방지
+# - 무엇: keys/ 디렉터리 전체와 모든 *.pem 파일을 추적 대상에서 제외
+# - 왜: public 레포라 한 번 푸시되면 이력에서 지워도 유출로 간주됨
+#   (CI는 OIDC/WIF 단기 토큰을 쓰므로 레포에 키 파일이 있을 이유가 없음)
+keys/
+*.pem
+
 # [OS·에디터 부산물]
 .DS_Store
 *.swp

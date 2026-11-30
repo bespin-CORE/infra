@@ -20,7 +20,9 @@ ROOT_DIRS := bootstrap/aws bootstrap/gcp envs/aws-prod envs/gcp-prod
 
 # Every file holding the shared common variables (roots + child modules)
 # 공통 변수 파일 목록 (check-common-vars에서 내용 동일 여부 비교)
-COMMON_VAR_FILES := $(wildcard bootstrap/*/common_variables.tf envs/*/common_variables.tf modules/aws/*/common_variables.tf modules/gcp/*/common_variables.tf)
+# - modules/naming/common_variables.tf 포함: 모든 루트가 호출하는 naming 모듈도 같은 공통 변수를
+#   받으므로, 여기만 따로 수정돼 태그·이름이 어긋나는 것을 해시 비교로 잡기 위함 (PR #7 리뷰 ⑤)
+COMMON_VAR_FILES := $(wildcard bootstrap/*/common_variables.tf envs/*/common_variables.tf modules/aws/*/common_variables.tf modules/gcp/*/common_variables.tf modules/naming/common_variables.tf)
 
 # PHASE=1 -> enable_cluster_resources=false (base resources before clusters are up)
 # PHASE=2 -> enable_cluster_resources=true (after EKS/GKE clusters are provisioned via Terraform & running)
@@ -89,14 +91,22 @@ validate:
 validate-all: validate
 
 # tflint: 설치돼 있으면 각 루트에 tflint 실행(로컬 모듈 포함), 없으면 SKIP
+# - set -euo pipefail: 앞 루트에서 위반이 나오면 즉시 실패 → 뒤 루트의 성공·SKIP이
+#   앞 루트 실패를 덮어(exit 0) 가리는 일이 없게 함 (PR #7 리뷰 ②)
+# - --config="$$PWD/.tflint.hcl": --chdir 로 루트 안에서 실행하면 tflint가 그 루트 디렉터리의
+#   .tflint.hcl 을 찾아 레포 루트 설정(플러그인·태그 규칙)이 적용되지 않음 → 절대경로로 명시
+# - 플러그인 설치는 사전에 `tflint --init --config="$$PWD/.tflint.hcl"` 필요 (CI는 plan.yml에서 수행)
+# - .tf 파일이 없는 루트(초기 스캐폴드)는 SKIP
 tflint:
-	@if command -v tflint >/dev/null 2>&1; then \
-		for dir in $(ROOT_DIRS); do \
-			if ! ls "$$dir"/*.tf >/dev/null 2>&1; then echo "SKIP: $$dir 에 .tf 파일이 아직 없습니다."; continue; fi; \
-			echo "==> tflint $$dir"; tflint --chdir="$$dir" --call-module-type=local; done; \
-	else \
-		echo "SKIP: tflint is not installed in this environment."; \
-	fi
+	@set -euo pipefail; \
+	if ! command -v tflint >/dev/null 2>&1; then \
+		echo "SKIP: tflint is not installed in this environment."; exit 0; \
+	fi; \
+	for dir in $(ROOT_DIRS); do \
+		if ! ls "$$dir"/*.tf >/dev/null 2>&1; then echo "SKIP: $$dir 에 .tf 파일이 아직 없습니다."; continue; fi; \
+		echo "==> tflint $$dir"; \
+		tflint --chdir="$$dir" --config="$$PWD/.tflint.hcl" --call-module-type=local; \
+	done
 
 # check: 커밋 전 전체 로컬 검증 묶음 (fmt-check → common-vars → validate → tflint)
 check: fmt-check check-common-vars validate tflint

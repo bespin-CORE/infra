@@ -1,6 +1,6 @@
 # =============================================================================
 # Terraform PR Check & Safe Plan
-# - main 대상 PR마다 정적 검사(fmt·common_variables·validate)와 읽기 전용 plan을 자동 실행
+# - main 대상 PR마다 정적 검사(fmt·common_variables·validate·tflint)와 읽기 전용 plan을 자동 실행
 # - 목적: 리뷰어가 apply 전에 "무엇이 바뀌는지"를 안전하게 확인 (apply는 항상 사람이 수동 실행)
 # =============================================================================
 name: Terraform PR Check & Safe Plan
@@ -37,7 +37,7 @@ jobs:
   # [1단계] 정적 검사: 자격증명 없이 실행 → 포크 PR 포함 모든 PR에서 실행
   # - .tf 파일이 아직 없는 초기 스캐폴드 상태에서는 Makefile이 SKIP 처리해 통과
   static-checks:
-    name: Static Checks (fmt, common_variables, validate 4 roots)
+    name: Static Checks (fmt, common_variables, validate, tflint 4 roots)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -59,6 +59,23 @@ jobs:
       # 4개 루트를 backend 없이 init 후 validate (원격 state 접근 없음)
       - name: Validate 4 roots (bootstrap/aws, bootstrap/gcp, envs/aws-prod, envs/gcp-prod)
         run: make validate-all
+
+      # [tflint 설치] 러너에 tflint가 없으면 make tflint가 SKIP으로 통과해 버리므로 명시적으로 설치
+      # (PR #7 리뷰 ②: 설치 없이 "통과"로 보이는 문제 수정)
+      - name: Setup TFLint
+        uses: terraform-linters/setup-tflint@v4
+
+      # [플러그인 설치] 레포 루트 .tflint.hcl 의 aws(0.39.0)·google(0.30.0) 플러그인 다운로드
+      # - --config 절대경로: 실행 위치와 상관없이 레포 루트 설정을 사용
+      # - GITHUB_TOKEN: 플러그인을 GitHub Releases에서 받을 때 익명 API 호출 한도(rate limit) 초과 방지
+      - name: TFLint init (download plugins)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: tflint --init --config="$(pwd)/.tflint.hcl"
+
+      # [린트 실행] 4개 루트에 tflint 실행, 한 루트라도 위반 시 job 실패 (Makefile set -euo pipefail)
+      - name: TFLint 4 roots
+        run: make tflint
 
   # [2단계] 읽기 전용 plan: 정적 검사 통과 후 클라우드 읽기 전용 자격증명으로 실행
   plan:
@@ -101,14 +118,37 @@ jobs:
         with:
           fetch-depth: 0
 
-      # 변경 파일이 이 루트의 watch 범위에 없으면 run=false → 이후 단계 모두 생략 (job은 성공 처리)
+      # 다음 중 하나면 run=false → 이후 단계 모두 생략 (job은 성공 처리, ::notice::로 이유 표시)
+      #   1) 변경 파일이 이 루트의 watch 범위에 없음
+      #   2) 해당 클라우드의 CI 레포 변수(vars.*)가 하나라도 비어 있음
+      #      → 역할만 있고 버킷이 없는 식의 반쪽 설정에서 인증·tfvars 다운로드가 실패해 PR이
+      #        빨갛게 되는 것 방지 (PR #7 리뷰 ①: role/provider뿐 아니라 필요한 변수 전부 확인)
+      # - 변수는 env: 로만 전달 (${{ }}를 bash에 직접 넣으면 값에 따라 스크립트 주입 위험)
+      # - secrets.* 는 if: 조건에 쓰지 않음 → 모두 vars.* 이고 판단은 bash 안에서 수행
       - name: Detect changed root
         id: changed
+        env:
+          AWS_ROLE: ${{ vars.AWS_CI_PLAN_ROLE_ARN }}
+          AWS_STATE_BUCKET: ${{ vars.AWS_STATE_BUCKET }}
+          GCP_PROVIDER: ${{ vars.GCP_WIF_PROVIDER }}
+          GCP_SA_EMAIL: ${{ vars.GCP_CI_PLAN_SA_EMAIL }}
+          GCP_STATE_BUCKET: ${{ vars.GCP_STATE_BUCKET }}
+          BASE_REF: ${{ github.base_ref }}
+          WATCH: ${{ matrix.watch }}
+          CLOUD: ${{ matrix.cloud }}
+          ROOT: ${{ matrix.root }}
         run: |
-          if git diff --name-only origin/${{ github.base_ref }}...HEAD | grep -Eq "${{ matrix.watch }}"; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          else
+          if ! git diff --name-only "origin/${BASE_REF}...HEAD" | grep -Eq "${WATCH}"; then
+            echo "::notice::${ROOT}: 변경 파일 없음 → plan 생략"
             echo "run=false" >> "$GITHUB_OUTPUT"
+          elif [ "$CLOUD" = "aws" ] && { [ -z "$AWS_ROLE" ] || [ -z "$AWS_STATE_BUCKET" ]; }; then
+            echo "::notice::${ROOT}: AWS CI 변수 미설정 (AWS_CI_PLAN_ROLE_ARN / AWS_STATE_BUCKET) → plan 생략"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          elif [ "$CLOUD" = "gcp" ] && { [ -z "$GCP_PROVIDER" ] || [ -z "$GCP_SA_EMAIL" ] || [ -z "$GCP_STATE_BUCKET" ]; }; then
+            echo "::notice::${ROOT}: GCP CI 변수 미설정 (GCP_WIF_PROVIDER / GCP_CI_PLAN_SA_EMAIL / GCP_STATE_BUCKET) → plan 생략"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Setup Terraform
