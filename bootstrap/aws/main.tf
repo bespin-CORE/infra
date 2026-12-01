@@ -1,11 +1,12 @@
 # =============================================================================
 # bootstrap/aws — AWS 계정 토대 리소스 (0단계, 계정당 최초 1회 사람이 수동 apply)
-# - 만드는 것: ① Terraform 원격 state S3 버킷(+버전 관리·KMS 암호화·퍼블릭 차단·TLS 강제)
-#              ② state 전용 KMS 키·별칭
-#              ③ GitHub Actions OIDC 공급자
-#              ④ 읽기 전용 CI plan IAM 역할(+state 읽기·잠금 파일 전용 인라인 정책)
+# - 만드는 것: ① Terraform 원격 state S3 버킷(+버전 관리·SSE-S3(AES256) 암호화·퍼블릭 차단·TLS 강제)
+#              ② GitHub Actions OIDC 공급자
+#              ③ 읽기 전용 CI plan IAM 역할(+state 읽기 전용 인라인 정책)
 # - 왜 별도 루트인가: envs/aws-prod 의 backend "s3" 가 이 버킷을 전제로 하므로 먼저 있어야 하고,
 #   본 서비스 루트와 수명주기를 분리해 실수로 state 버킷이 삭제되는 것을 막기 위함
+# - 왜 CMK(KMS)를 쓰지 않는가: 부트캠프 프로젝트 범위에서 월 $1 고정비와 키 관리 복잡도를 줄이고,
+#   S3 기본 암호화(SSE-S3, AES256) + backend encrypt = true 로 무료 암호화 적용
 # - 이후 재적용은 OIDC 지문 변경·허용 레포 변경 같은 드문 경우에만 함
 # =============================================================================
 
@@ -44,35 +45,7 @@ locals {
 }
 
 # -----------------------------------------------------------------------------
-# ① state 암호화 KMS 키
-# -----------------------------------------------------------------------------
-
-# state 파일에는 리소스 ID·속성값이 평문으로 들어가므로 AWS 관리형 키 대신 전용 고객 관리형 키로 암호화
-# - enable_key_rotation: 키 자료를 매년 자동 교체 (보안 기준)
-# - deletion_window_in_days = 30: 실수로 삭제 예약해도 30일 안에 취소 가능 (최대값)
-# - prevent_destroy: 키가 지워지면 기존 state 를 복호화할 수 없으므로 destroy 자체를 막음
-resource "aws_kms_key" "tfstate" {
-  description             = "KMS key for Terraform remote state bucket encryption"
-  deletion_window_in_days = 30
-  enable_key_rotation     = true
-
-  lifecycle {
-    prevent_destroy = true
-  }
-
-  tags = merge(local.resource_tags, {
-    Name = "${module.naming.prefix}-sec-cmn-kms-tfstate"
-  })
-}
-
-# 사람이 콘솔·CLI 에서 키를 알아보기 쉽게 붙이는 별칭 (alias/...-kms-tfstate)
-resource "aws_kms_alias" "tfstate" {
-  name          = module.naming.names.tfstate_kms_alias
-  target_key_id = aws_kms_key.tfstate.key_id
-}
-
-# -----------------------------------------------------------------------------
-# ② state S3 버킷과 보호 설정
+# ① state S3 버킷과 보호 설정
 # -----------------------------------------------------------------------------
 
 # 모든 AWS 루트의 state·tfvars(Tier 2·3)를 보관하는 버킷
@@ -99,17 +72,15 @@ resource "aws_s3_bucket_versioning" "tfstate" {
   }
 }
 
-# 기본 암호화: 위 KMS 키로 모든 객체를 SSE-KMS 암호화
-# - bucket_key_enabled: 객체마다 KMS 를 호출하지 않고 버킷 키를 써서 KMS 요청 비용 절감
+# 기본 암호화: CMK(KMS)를 쓰지 않고 S3 관리형 암호화(SSE-S3, AES256, 무료)를 기본 적용
+# - backend.tf 의 encrypt = true 와 일치시켜 업로드 시 헤더·버킷 설정이 어긋나지 않게 함
 resource "aws_s3_bucket_server_side_encryption_configuration" "tfstate" {
   bucket = aws_s3_bucket.tfstate.id
 
   rule {
     apply_server_side_encryption_by_default {
-      sse_algorithm     = "aws:kms"
-      kms_master_key_id = aws_kms_key.tfstate.arn
+      sse_algorithm = "AES256"
     }
-    bucket_key_enabled = true
   }
 }
 
@@ -228,23 +199,16 @@ resource "aws_iam_role_policy_attachment" "ci_plan_readonly" {
 }
 
 # state 버킷 전용 최소 권한 (거버넌스 1.2·3.5)
-# - ReadStateAndTfvars: state·tfvars 객체 읽기
+# - ReadStateAndTfvars: state·tfvars 객체 읽기 전용
 # - .tflock 쓰기·삭제 권한 없음: CI plan 은 -lock=false 로 읽기 전용 실행하므로 PutObject/DeleteObject 를 제거해
 #   사람이 apply 중일 때 잡은 잠금 파일을 CI 가 덮어쓰거나 지우는 일을 원천 차단 (state 도 수정 불가)
-# - KmsDecryptState: SSE-KMS 로 암호화된 state·tfvars 복호화만 (잠금 파일을 안 쓰므로 GenerateDataKey 불필요)
+# - CMK(KMS) 미사용(SSE-S3)이므로 별도 KMS 복호화 권한 불필요
 data "aws_iam_policy_document" "ci_plan_state_lock" {
   statement {
     sid       = "ReadStateAndTfvars"
     effect    = "Allow"
     actions   = ["s3:ListBucket", "s3:GetObject"]
     resources = [aws_s3_bucket.tfstate.arn, "${aws_s3_bucket.tfstate.arn}/*"]
-  }
-
-  statement {
-    sid       = "KmsDecryptState"
-    effect    = "Allow"
-    actions   = ["kms:Decrypt", "kms:DescribeKey"]
-    resources = [aws_kms_key.tfstate.arn]
   }
 }
 
