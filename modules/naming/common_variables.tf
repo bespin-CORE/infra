@@ -54,22 +54,39 @@ variable "dr_role" {
   }
 }
 
+# team·owner·cost_center: 태그·GCP 라벨 값이므로 소문자·숫자·_·- 만 허용 (규칙 5.1)
+# provider default_tags 가 var.* 를 그대로 쓰므로 대문자는 여기서 plan 전에 막음
 variable "team" {
   description = "전담 엔지니어링 팀명"
   type        = string
   default     = "devops"
+
+  validation {
+    condition     = can(regex("^[a-z][a-z0-9_-]*$", var.team))
+    error_message = "team 은 소문자·숫자·_·- 만 쓸 수 있습니다."
+  }
 }
 
 variable "owner" {
   description = "리소스 관리 책임 주체 (개인 실명 금지)"
   type        = string
   default     = "platform-team"
+
+  validation {
+    condition     = can(regex("^[a-z][a-z0-9_-]*$", var.owner))
+    error_message = "owner 는 소문자·숫자·_·- 만 쓸 수 있습니다."
+  }
 }
 
 variable "cost_center" {
   description = "비용 정산 센터 식별자"
   type        = string
   default     = "cc-vetcore-01"
+
+  validation {
+    condition     = can(regex("^[a-z][a-z0-9_-]*$", var.cost_center))
+    error_message = "cost_center 는 소문자·숫자·_·- 만 쓸 수 있습니다."
+  }
 }
 
 variable "managed_by" {
