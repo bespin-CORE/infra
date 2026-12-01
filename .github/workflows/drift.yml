@@ -45,10 +45,19 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # [Terraform 버전 읽기] setup-terraform@v3 는 terraform_version_file 입력을 지원하지 않음
+      # - 예전에는 terraform_version_file 을 넘겨 "Unexpected input(s)" 경고가 나고 latest 가 설치됐음
+      # - .terraform-version(예 1.11.4) 내용을 공백·개행 제거 후 읽어 terraform_version 으로 넘김
+      #   → 로컬·CI·drift 가 항상 같은 버전을 쓰도록 고정 (버전을 바꿀 땐 .terraform-version 만 수정)
+      - name: Read Terraform version
+        id: tfver
+        run: echo "version=$(tr -d '[:space:]' < .terraform-version)" >> "$GITHUB_OUTPUT"
+
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v3
         with:
-          terraform_version_file: .terraform-version
+          # .terraform-version 에서 읽은 버전으로 고정 (위 Read Terraform version 단계 출력)
+          terraform_version: ${{ steps.tfver.outputs.version }}
           # wrapper 끔: -detailed-exitcode 값(0/1/2)을 그대로 받기 위함
           terraform_wrapper: false
 
