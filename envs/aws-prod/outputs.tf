@@ -54,3 +54,49 @@ output "vpc_mgmt_instance_id" {
 output "vpc_mgmt_private_ip" {
   value = module.vpc.mgmt_private_ip
 }
+
+# -----------------------------------------------------------------------------
+# modules/aws/iam · eks · pod-identity (eks·pod_identity 는 Phase 1 에서 null)
+# -----------------------------------------------------------------------------
+output "eks_cluster_name" {
+  description = "gitops: karpenter settings.clusterName, LBC clusterName"
+  value       = one(module.eks[*].cluster_name)
+}
+
+output "eks_cluster_arn" {
+  value = one(module.eks[*].cluster_arn)
+}
+
+output "eks_cluster_endpoint" {
+  value = one(module.eks[*].cluster_endpoint)
+}
+
+output "eks_cluster_security_group_id" {
+  description = "EKS 클러스터 SG (modules/aws/db, cache 인바운드 허용 대상)"
+  value       = one(module.eks[*].cluster_security_group_id)
+}
+
+output "eks_application_log_group_name" {
+  description = "gitops: aws-for-fluent-bit cloudWatchLogs.logGroupName"
+  value       = one(module.eks[*].application_log_group_name)
+}
+
+output "eks_karpenter_interruption_queue_name" {
+  description = "gitops: karpenter settings.interruptionQueue"
+  value       = one(module.eks[*].karpenter_interruption_queue_name)
+}
+
+output "iam_karpenter_node_role_name" {
+  description = "gitops: EC2NodeClass.spec.role"
+  value       = module.iam.karpenter_node_role_name
+}
+
+output "pod_identity_role_arns" {
+  description = "Pod Identity 역할 ARN 7종"
+  value       = one(module.pod_identity[*].role_arns)
+}
+
+output "pod_identity_db_backup_role_arn" {
+  description = "GCP modules/gcp/db 의 AWS WIF 신뢰 대상"
+  value       = one(module.pod_identity[*].db_backup_role_arn)
+}

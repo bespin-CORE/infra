@@ -43,3 +43,185 @@ variable "vpc_mgmt_install_k8s_tools" {
   type        = bool
   default     = true
 }
+
+# -----------------------------------------------------------------------------
+# 2-Phase 스위치 (Makefile PHASE=1|2 가 -var=enable_cluster_resources 로 덮어씀)
+#   false(Phase 1): module.eks·module.pod_identity 를 만들지 않음 (iam 역할만 생성)
+#   true (Phase 2): EKS 클러스터 + ng-system + 애드온 → Pod Identity
+# -----------------------------------------------------------------------------
+variable "enable_cluster_resources" {
+  description = "true 면 EKS 클러스터·Pod Identity 생성 (Phase 2). 첫 적용은 apply -target=module.eks 권장"
+  type        = bool
+  default     = false
+}
+
+# -----------------------------------------------------------------------------
+# modules/aws/eks · modules/aws/pod-identity (eks_ 접두사)
+#   노드·NAT 내리고 올리기
+#     내릴 때: ① eks_ng_system_enabled=false → apply (노드 0대)
+#              ② vpc_enable_nat=false        → apply (노드가 남아 있으면 guards.tf 가 plan 을 막음)
+#     올릴 때: 둘 다 true → apply 한 번 (NAT·경로 생성 후 노드가 올라옴)
+# -----------------------------------------------------------------------------
+variable "eks_ng_system_enabled" {
+  description = "false면 ng-system 노드 0대. NAT가 꺼져 있으면 true로 할 수 없음"
+  type        = bool
+  default     = true
+
+  validation {
+    condition     = !var.eks_ng_system_enabled || var.vpc_enable_nat
+    error_message = "NAT가 꺼진 상태(vpc_enable_nat=false)에서는 노드를 켤 수 없습니다. 인터넷 경로 없이 노드가 뜨면 조인에 실패합니다. vpc_enable_nat=true 도 같이 지정하세요."
+  }
+}
+
+variable "eks_cluster_version" {
+  description = "EKS 버전. 올릴 때는 PR로 이 값만 한 단계씩"
+  type        = string
+  default     = "1.35"
+}
+
+variable "eks_endpoint_public_access" {
+  description = "EKS API 퍼블릭 엔드포인트. 기본 false(Private Only). 최초 구축 때만 임시로 true + eks_public_access_cidrs"
+  type        = bool
+  default     = false
+}
+
+variable "eks_public_access_cidrs" {
+  description = "eks_endpoint_public_access = true 일 때 허용할 공인 IP CIDR (예: [\"1.2.3.4/32\"])"
+  type        = list(string)
+  default     = []
+}
+
+variable "eks_application_log_retention_days" {
+  description = "앱 로그 그룹(Fluent Bit) 보관 일수 (14~30)"
+  type        = number
+  default     = 30
+}
+
+variable "eks_deletion_protection" {
+  description = "클러스터 삭제 방지 (운영 true, 테스트 중에만 false)"
+  type        = bool
+  default     = true
+}
+
+variable "eks_addon_versions" {
+  description = "애드온 버전 고정. 키: vpc-cni, kube-proxy, eks-pod-identity-agent, coredns, metrics-server, aws-ebs-csi-driver"
+  type        = map(string)
+  default     = {}
+}
+
+variable "eks_admin_principal_arns" {
+  description = "추가 클러스터 관리자 IAM 사용자·역할 ARN 목록. 관리 EC2 역할은 자동 포함 (중복은 distinct 로 제거)"
+  type        = list(string)
+  default     = []
+}
+
+variable "eks_ng_system_release_version" {
+  description = <<-EOT
+    ng-system AMI 릴리스 버전 고정. 확인:
+    aws ssm get-parameter --name /aws/service/eks/optimized-ami/1.35/amazon-linux-2023/x86_64/standard/recommended/release_version --query Parameter.Value --output text
+    null이면 생성 시점 최신 (운영 전에는 고정)
+  EOT
+  type        = string
+  default     = null
+}
+
+variable "eks_ng_system_instance_types" {
+  type    = list(string)
+  default = ["m6i.large"]
+}
+
+variable "eks_ng_system_disk_size" {
+  description = "GiB"
+  type        = number
+  default     = 30
+}
+
+variable "eks_ng_system_min_size" {
+  description = "최소 노드 수. eks_ng_system_enabled=false 면 자동으로 0"
+  type        = number
+  default     = 2
+}
+
+variable "eks_ng_system_max_size" {
+  type    = number
+  default = 3
+}
+
+variable "eks_ng_system_desired_size" {
+  description = "노드 대수 (Terraform이 관리. CLI로 바꿔도 다음 apply 때 이 값으로 돌아감)"
+  type        = number
+  default     = 2
+}
+
+variable "eks_ng_system_taint" {
+  description = "node-role=system:NoSchedule. Karpenter NodePool이 동작하기 전에는 false"
+  type        = bool
+  default     = true
+}
+
+variable "eks_karpenter_namespace" {
+  description = "Karpenter Helm 설치 네임스페이스 (gitops platform/aws/karpenter와 같게)"
+  type        = string
+  default     = "kube-system"
+}
+
+variable "eks_karpenter_service_account" {
+  type    = string
+  default = "karpenter"
+}
+
+variable "eks_lbc_namespace" {
+  type    = string
+  default = "kube-system"
+}
+
+variable "eks_lbc_service_account" {
+  type    = string
+  default = "aws-load-balancer-controller"
+}
+
+variable "eks_eso_namespace" {
+  type    = string
+  default = "external-secrets"
+}
+
+variable "eks_eso_service_account" {
+  type    = string
+  default = "external-secrets"
+}
+
+variable "eks_db_backup_namespace" {
+  type    = string
+  default = "vetcore-prod"
+}
+
+variable "eks_db_backup_service_account" {
+  type    = string
+  default = "vetcore-db-backup"
+}
+
+variable "eks_monitoring_namespace" {
+  type    = string
+  default = "monitoring"
+}
+
+variable "eks_monitoring_service_account" {
+  type    = string
+  default = "kube-prometheus-stack-grafana"
+}
+
+variable "eks_fluent_bit_namespace" {
+  type    = string
+  default = "monitoring"
+}
+
+variable "eks_fluent_bit_service_account" {
+  type    = string
+  default = "aws-for-fluent-bit"
+}
+
+variable "eks_eso_secret_prefixes" {
+  description = "ESO가 읽을 Secrets Manager 이름 패턴. dev 쓰면 vetcore/dev/* 추가"
+  type        = list(string)
+  default     = ["vetcore/prod/*"]
+}

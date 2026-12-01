@@ -39,3 +39,104 @@ module "vpc" {
   mgmt_extra_managed_policy_arns = var.vpc_mgmt_extra_managed_policy_arns
   mgmt_user_data                 = var.vpc_mgmt_install_k8s_tools ? file("${path.module}/../../scripts/setup-mgmt-ec2.sh") : null
 }
+
+# EKS 클러스터·노드 역할, Karpenter 노드 역할 (Phase 1 에서도 생성: 클러스터 없이 IAM 만)
+module "iam" {
+  source = "../../modules/aws/iam"
+
+  project       = var.project
+  env           = var.env
+  cloud         = var.cloud
+  dr_role       = var.dr_role
+  team          = var.team
+  owner         = var.owner
+  cost_center   = var.cost_center
+  managed_by    = var.managed_by
+  tier          = "app"
+  lifecycle_tag = var.lifecycle_tag
+  part          = "k8s"
+
+}
+
+# EKS 클러스터 + ng-system MNG + 관리형 애드온 6개 + Access Entry + Karpenter 중단 처리 SQS·EventBridge
+# (Phase 2: enable_cluster_resources = true)
+module "eks" {
+  source = "../../modules/aws/eks"
+  count  = var.enable_cluster_resources ? 1 : 0
+
+  project       = var.project
+  env           = var.env
+  cloud         = var.cloud
+  dr_role       = var.dr_role
+  team          = var.team
+  owner         = var.owner
+  cost_center   = var.cost_center
+  managed_by    = var.managed_by
+  tier          = "app"
+  lifecycle_tag = var.lifecycle_tag
+  part          = "k8s"
+
+  cluster_role_arn        = module.iam.eks_cluster_role_arn
+  node_role_arn           = module.iam.eks_node_role_arn
+  karpenter_node_role_arn = module.iam.karpenter_node_role_arn
+
+  subnet_ids        = module.vpc.private_app_subnet_ids # NAT 경로 연결 후 전달됨
+  mgmt_sg_id        = module.vpc.mgmt_sg_id
+  mgmt_iam_role_arn = module.vpc.mgmt_iam_role_arn
+
+  cluster_version                = var.eks_cluster_version
+  endpoint_public_access         = var.eks_endpoint_public_access
+  public_access_cidrs            = var.eks_public_access_cidrs
+  application_log_retention_days = var.eks_application_log_retention_days
+  deletion_protection            = var.eks_deletion_protection
+  addon_versions                 = var.eks_addon_versions
+  admin_principal_arns           = var.eks_admin_principal_arns
+
+  ng_system_release_version = var.eks_ng_system_release_version
+  ng_system_instance_types  = var.eks_ng_system_instance_types
+  ng_system_disk_size       = var.eks_ng_system_disk_size
+  # eks_ng_system_enabled=false 면 노드 0대 (내리는 순서·가드는 guards.tf)
+  # 다시 켤 때는 앱 서브넷 ID가 NAT 경로 생성 후 넘어오므로 NAT → 노드 순서로 올라옴
+  ng_system_min_size     = var.eks_ng_system_enabled ? var.eks_ng_system_min_size : 0
+  ng_system_max_size     = var.eks_ng_system_max_size
+  ng_system_desired_size = var.eks_ng_system_enabled ? var.eks_ng_system_desired_size : 0
+  ng_system_taint        = var.eks_ng_system_taint
+}
+
+# Pod Identity 6종 (lbc, karpenter, eso, db_backup, monitoring, fluent_bit). Phase 2
+module "pod_identity" {
+  source = "../../modules/aws/pod-identity"
+  count  = var.enable_cluster_resources ? 1 : 0
+
+  project       = var.project
+  env           = var.env
+  cloud         = var.cloud
+  dr_role       = var.dr_role
+  team          = var.team
+  owner         = var.owner
+  cost_center   = var.cost_center
+  managed_by    = var.managed_by
+  tier          = "app"
+  lifecycle_tag = var.lifecycle_tag
+  part          = "k8s"
+
+  cluster_name                     = module.eks[0].cluster_name
+  cluster_arn                      = module.eks[0].cluster_arn
+  karpenter_node_role_arn          = module.iam.karpenter_node_role_arn
+  karpenter_interruption_queue_arn = module.eks[0].karpenter_interruption_queue_arn
+  application_log_group_arn        = module.eks[0].application_log_group_arn
+
+  karpenter_namespace        = var.eks_karpenter_namespace
+  karpenter_service_account  = var.eks_karpenter_service_account
+  lbc_namespace              = var.eks_lbc_namespace
+  lbc_service_account        = var.eks_lbc_service_account
+  eso_namespace              = var.eks_eso_namespace
+  eso_service_account        = var.eks_eso_service_account
+  db_backup_namespace        = var.eks_db_backup_namespace
+  db_backup_service_account  = var.eks_db_backup_service_account
+  monitoring_namespace       = var.eks_monitoring_namespace
+  monitoring_service_account = var.eks_monitoring_service_account
+  fluent_bit_namespace       = var.eks_fluent_bit_namespace
+  fluent_bit_service_account = var.eks_fluent_bit_service_account
+  eso_secret_prefixes        = var.eks_eso_secret_prefixes
+}
