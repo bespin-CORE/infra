@@ -203,6 +203,10 @@ resource "aws_instance" "mgmt" {
     ignore_changes = [ami, user_data]
   }
 
-  # NAT 경로가 있어야 SSM 등록·도구 설치가 됨
-  depends_on = [aws_route_table_association.app, aws_route_table.app]
+  # NAT 경로(퍼블릭·앱 라우팅)와 SG 아웃바운드가 있어야 SSM 등록·도구 설치가 됨
+  depends_on = [
+    aws_route_table_association.app,
+    aws_route_table_association.public,
+    aws_vpc_security_group_egress_rule.mgmt_all,
+  ]
 }

@@ -10,10 +10,10 @@ output "public_subnet_ids" {
   value = [aws_subnet.this["pub_2a"].id, aws_subnet.this["pub_2c"].id]
 }
 
-# NAT 경로가 생긴 뒤 넘김 (EKS 노드가 아웃바운드 없이 먼저 떠서 조인 실패하는 것 방지)
+# NAT 경로(퍼블릭·앱 라우팅 연결)가 생긴 뒤 넘김 (EKS 노드가 아웃바운드 없이 먼저 떠서 조인 실패하는 것 방지)
 output "private_app_subnet_ids" {
   value      = [aws_subnet.this["app_2a"].id, aws_subnet.this["app_2c"].id]
-  depends_on = [aws_route_table_association.app, aws_route_table.app]
+  depends_on = [aws_route_table_association.app, aws_route_table_association.public]
 }
 
 output "private_db_subnet_ids" {
