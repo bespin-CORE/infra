@@ -9,11 +9,11 @@
 # 리소스·state 버킷 리전 (backend.tf 의 region 과 같게 유지)
 aws_region = "ap-northeast-2"
 
-# state 버킷 이름 충돌 시에만 넣는 추가 접미사 (예시 값)
-# - 비워 두면("") modules/naming 의 tfstate_s3 이름을 그대로 씀
-# - 주의: naming 모듈 이름에 이미 "-kdt5aws2" 가 붙어 있으므로 이 값을 넣으면 뒤에 한 번 더 붙음
-#   → 기존 이름이 실제로 충돌할 때만 다른 값으로 바꿔 사용
-state_bucket_suffix = "kdt5aws2"
+# state 버킷 이름 충돌 시에만 넣는 추가 접미사 — 기본은 빈 값("")
+# - modules/naming 의 tfstate_s3 이름에 이미 "-kdt5aws2" 가 붙어 있으므로 비워 두면 그대로 씀
+# - 여기에 "kdt5aws2" 를 또 넣으면 "-kdt5aws2-kdt5aws2" 처럼 접미사가 두 번 붙으므로 비워 둠
+# - 기존 이름이 실제로 전역 충돌할 때만 다른 값(예: "02")을 넣어 사용
+state_bucket_suffix = ""
 
 # OIDC 로 읽기 전용 plan 역할을 맡을 수 있는 GitHub 조직/레포
 github_org      = "bespin-CORE"

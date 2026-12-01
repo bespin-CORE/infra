@@ -229,9 +229,9 @@ resource "aws_iam_role_policy_attachment" "ci_plan_readonly" {
 
 # state 버킷 전용 최소 권한 (거버넌스 1.2·3.5)
 # - ReadStateAndTfvars: state·tfvars 객체 읽기
-# - ManageLockFilesOnly: use_lockfile 잠금 파일(*.tflock)만 쓰기·삭제 → state 자체는 수정 불가
-#   (plan.yml 은 -lock=false 지만 drift.yml·로컬 plan 이 잠금을 쓸 수 있어 허용)
-# - KmsForStateAndLock: KMS 암호화된 state 복호화·잠금 파일 암호화
+# - .tflock 쓰기·삭제 권한 없음: CI plan 은 -lock=false 로 읽기 전용 실행하므로 PutObject/DeleteObject 를 제거해
+#   사람이 apply 중일 때 잡은 잠금 파일을 CI 가 덮어쓰거나 지우는 일을 원천 차단 (state 도 수정 불가)
+# - KmsDecryptState: SSE-KMS 로 암호화된 state·tfvars 복호화만 (잠금 파일을 안 쓰므로 GenerateDataKey 불필요)
 data "aws_iam_policy_document" "ci_plan_state_lock" {
   statement {
     sid       = "ReadStateAndTfvars"
@@ -241,16 +241,9 @@ data "aws_iam_policy_document" "ci_plan_state_lock" {
   }
 
   statement {
-    sid       = "ManageLockFilesOnly"
+    sid       = "KmsDecryptState"
     effect    = "Allow"
-    actions   = ["s3:PutObject", "s3:DeleteObject"]
-    resources = ["${aws_s3_bucket.tfstate.arn}/*.tflock"]
-  }
-
-  statement {
-    sid       = "KmsForStateAndLock"
-    effect    = "Allow"
-    actions   = ["kms:Decrypt", "kms:GenerateDataKey"]
+    actions   = ["kms:Decrypt", "kms:DescribeKey"]
     resources = [aws_kms_key.tfstate.arn]
   }
 }
