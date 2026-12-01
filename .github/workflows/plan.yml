@@ -105,19 +105,19 @@ jobs:
           - root: bootstrap/aws
             cloud: aws
             tfvars_key: bootstrap-aws
-            watch: "^bootstrap/aws/|^modules/naming/|^tfvars/|^\.terraform-version$"
+            watch: "^bootstrap/aws/|^modules/naming/|^tfvars/|^\\.terraform-version$"
           - root: bootstrap/gcp
             cloud: gcp
             tfvars_key: bootstrap-gcp
-            watch: "^bootstrap/gcp/|^modules/naming/|^tfvars/|^\.terraform-version$"
+            watch: "^bootstrap/gcp/|^modules/naming/|^tfvars/|^\\.terraform-version$"
           - root: envs/aws-prod
             cloud: aws
             tfvars_key: aws-prod
-            watch: "^envs/aws-prod/|^modules/aws/|^modules/naming/|^tfvars/|^\.terraform-version$"
+            watch: "^envs/aws-prod/|^modules/aws/|^modules/naming/|^tfvars/|^\\.terraform-version$"
           - root: envs/gcp-prod
             cloud: gcp
             tfvars_key: gcp-prod
-            watch: "^envs/gcp-prod/|^modules/gcp/|^modules/naming/|^tfvars/|^\.terraform-version$"
+            watch: "^envs/gcp-prod/|^modules/gcp/|^modules/naming/|^tfvars/|^\\.terraform-version$"
     # 같은 PR·같은 루트에 새 커밋이 오면 이전 plan 취소 (최신 커밋 기준 결과만 유지)
     concurrency:
       group: plan-${{ matrix.tfvars_key }}-${{ github.event.pull_request.number }}
