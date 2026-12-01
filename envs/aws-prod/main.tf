@@ -12,19 +12,20 @@
 # =============================================================================
 
 # [네이밍·태그 모듈] 모든 리소스 이름과 공통 태그의 단일 소스
-# - project·env·team·owner·cost_center·managed_by·lifecycle_tag: common_variables.tf 값을 그대로 전달
-# - cloud = "aws", dr_role = "primary": 이 루트는 AWS 주 사이트이므로 고정값
-# - 출력 default_tags 는 providers.tf 의 default_tags 로 바로 사용됨
+# - common_variables.tf 공통 변수 11개를 그대로 전달 (cloud=aws, dr_role=primary 는 기본값)
+# - provider default_tags 는 tflint 검사를 위해 providers.tf 에서 var.* 로 직접 적음
 module "naming" {
   source = "../../modules/naming"
 
   project       = var.project
-  cloud         = "aws"
   env           = var.env
-  dr_role       = "primary"
+  cloud         = var.cloud
+  dr_role       = var.dr_role
   team          = var.team
   owner         = var.owner
   cost_center   = var.cost_center
   managed_by    = var.managed_by
+  tier          = var.tier
   lifecycle_tag = var.lifecycle_tag
+  part          = var.part
 }

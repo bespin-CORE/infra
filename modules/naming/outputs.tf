@@ -10,8 +10,8 @@ output "prefix" {
   value       = local.prefix
 }
 
-# AWS provider default_tags 에 그대로 넣는 공통 태그 8개 → 모든 AWS 리소스에 자동 부착
-# (.tflint.hcl 의 aws_resource_missing_tags 필수 태그 중 8개를 여기서 충족)
+# provider 기본 태그 9개 (필수 11개 중 tier·lifecycle 제외)
+# AWS 루트 providers.tf 는 tflint 검사를 위해 이 출력 대신 var.* 를 직접 씀 (값은 같음)
 output "default_tags" {
   description = "AWS provider default_tags map (lowercase snake_case per naming-convention.md 4.1)"
   value       = local.common_meta
