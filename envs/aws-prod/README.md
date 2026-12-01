@@ -8,9 +8,9 @@ AWS 주 사이트(`dr_role = primary`) 인프라를 관리하는 Terraform 루�
 | 파일 | 내용 |
 | --- | --- |
 | `versions.tf` | Terraform `>= 1.11`, provider `aws ~> 6.9` (lock `6.74.0`), `random ~> 3.6` 버전 제약 |
-| `providers.tf` | 기본 AWS provider(`var.aws_region`) + `us_east_1` 별칭 provider. 둘 다 `modules/naming` 공통 태그를 `default_tags`로 부착 |
+| `providers.tf` | 기본 AWS provider(`var.aws_region`) + `us_east_1` 별칭 provider. 둘 다 필수 태그 9개를 `default_tags`(`var.*`로 직접, tflint 검사용)로 부착 |
 | `backend.tf` | S3 partial backend. `bucket`은 `init -backend-config`로 주입, `use_lockfile`로 잠금 |
-| `common_variables.tf` | 모든 루트가 똑같이 갖는 공통 변수 (`make check-common-vars`로 동일성 검사) |
+| `common_variables.tf` | 필수 태그 11개 값을 담은 공통 변수. 루트·Child Module 전체가 바이트 단위로 같은 파일 (`make check-common-vars`로 검사) |
 | `.terraform.lock.hcl` | provider 버전·해시 고정 (로컬·CI 동일 버전 보장) |
 | `main.tf` | `module "naming"` 호출만 포함 |
 | `variables.tf` | `aws_region`만 포함 (기본값 `ap-northeast-2`) |
@@ -50,5 +50,5 @@ make plan-aws          # 읽기 전용 plan, tfvars는 state 버킷에서 받아
 | 6 | `modules/aws/edge`, `modules/aws/traffic` | CloudFront·ACM·Route 53 (`us_east_1` provider 사용) |
 
 순서는 의존 관계 기준의 제안이며, 팀 합의에 따라 바뀔 수 있습니다.
-새 모듈은 이름·태그를 `module.naming.names`·`module.naming.tier_tags`에서 받고,
+새 모듈은 이름을 `module.naming.names`에서 받고, `tier`·`lifecycle` 태그는 `var.tier`·`var.lifecycle_tag`로 직접 붙입니다(tflint가 module 출력은 검사하지 못함).
 아직 없는 리소스를 조회하는 `data` 소스는 그 리소스를 만드는 단계에서 함께 추가합니다.

@@ -11,8 +11,12 @@ locals {
   # 공통 접두사: 예) vetcore-aws-prod
   prefix = "${var.project}-${var.cloud}-${var.env}"
 
-  # Base tags/labels applied at provider level (tier and lifecycle are applied per resource)
-  # provider 단위 기본 태그 8개. GCP 라벨 규칙(소문자)에 맞추려 전부 lower() 처리해 AWS·GCP 공용으로 사용
+  # S3·GCS 버킷 이름은 전 세계에서 하나여야 해서 팀 접미사를 붙임 (규칙 2.3, 계정 ID 금지)
+  bucket_suffix = "kdt5aws2"
+
+  # 필수 태그 11개 중 provider 기본값 9개 (tier·lifecycle 은 리소스별)
+  # GCP default_labels 용. AWS provider default_tags 는 tflint 가 값을 읽을 수 있도록
+  # 루트 providers.tf 에서 var.* 로 직접 적음 (module 출력은 tflint 가 평가하지 못함)
   common_meta = {
     project     = lower(var.project)
     env         = lower(var.env)
@@ -22,12 +26,15 @@ locals {
     owner       = lower(var.owner)
     cost_center = lower(var.cost_center)
     managed_by  = lower(var.managed_by)
+    part        = lower(var.part)
   }
 
   # 허용되는 tier 값 목록 (이 4개 외 tier 는 tier_tags 에서 키가 없어 plan 시 오류로 드러남)
   tiers = toset(["web", "app", "db", "cmn"])
 
-  # tier 별 리소스 태그: { db = { tier = "db", lifecycle = "persistent" }, ... }
+  # tier 별 리소스 태그: { db = { tier = "db", lifecycle = "permanent" }, ... }
+  # 주의: module 출력이라 tflint aws_resource_missing_tags 가 검사하지 못함.
+  #   Child Module 은 tier·lifecycle 을 var.tier·var.lifecycle_tag 로 직접 붙이는 것을 권장
   # provider 기본 태그로는 리소스마다 다른 tier 를 줄 수 없어 리소스 tags 에서 따로 병합
   tier_tags = {
     for t in local.tiers : t => {
@@ -43,9 +50,9 @@ locals {
     # AWS Common / Network (VPC·서브넷·NAT·VPN·관리용 EC2·tfstate·CI 역할)
     vpc                = "${local.prefix}-pri-cmn-vpc"
     igw                = "${local.prefix}-pub-cmn-igw"
-    public_subnet_base = "${local.prefix}-pub-cmn-subnet"
-    app_subnet_base    = "${local.prefix}-pri-app-subnet"
-    db_subnet_base     = "${local.prefix}-pri-db-subnet"
+    public_subnet_base = "${local.prefix}-pub-cmn-sub"
+    app_subnet_base    = "${local.prefix}-pri-app-sub"
+    db_subnet_base     = "${local.prefix}-sec-db-sub"
     public_rt          = "${local.prefix}-pub-cmn-rt"
     private_rt         = "${local.prefix}-pri-cmn-rt"
     # [인수인계] 네이밍 규칙 수정본 3.1: NAT 는 AZ별(2a/2c) 이중화, 이름 끝에 AZ 접미사(2a/2c) 사용
@@ -60,21 +67,21 @@ locals {
     cgw_gcp_base      = "${local.prefix}-pri-cmn-cgw-gcp"
     ec2_mgmt          = "${local.prefix}-pri-cmn-ec2-mgmt"
     ec2_mgmt_sg       = "${local.prefix}-pri-cmn-sg-mgmt"
-    ec2_mgmt_role     = "${local.prefix}-sec-cmn-role-mgmt"
+    ec2_mgmt_role     = "${local.prefix}-sec-cmn-iam-mgmt"
     dnsfw_rds         = "${local.prefix}-pri-cmn-dnsfw-rds"
-    tfstate_s3        = "${var.project}-aws-${var.env}-sec-cmn-s3-tfstate"
+    tfstate_s3        = "${var.project}-aws-${var.env}-sec-cmn-s3-tfstate-${local.bucket_suffix}"
     tfstate_kms_alias = "alias/${var.project}-aws-${var.env}-sec-cmn-kms-tfstate"
-    ci_plan_role      = "${local.prefix}-sec-cmn-role-ci-plan"
-    ci_push_role      = "${local.prefix}-sec-cmn-role-ci-push"
+    ci_plan_role      = "${local.prefix}-sec-cmn-iam-ci-plan"
+    ci_push_role      = "${local.prefix}-sec-cmn-iam-ci-push"
     ecr_was           = "${var.project}/was"
     ecr_web           = "${var.project}/web"
 
     # AWS IAM & EKS Pod Identity (EKS is created manually; IAM/Pod Identity managed by Terraform)
     # EKS 클러스터·노드 역할과 컨트롤러(LBC·Karpenter·ESO 등)별 Pod Identity 역할 이름
     eks_cluster             = "${local.prefix}-pri-app-eks"
-    eks_cluster_role        = "${local.prefix}-sec-app-role-eks-cluster"
-    eks_node_role           = "${local.prefix}-sec-app-role-eks-node"
-    karpenter_node_role     = "${local.prefix}-sec-app-role-karpenter-node"
+    eks_cluster_role        = "${local.prefix}-sec-app-iam-eks-cluster"
+    eks_node_role           = "${local.prefix}-sec-app-iam-eks-node"
+    karpenter_node_role     = "${local.prefix}-sec-app-iam-karpenter-node"
     karpenter_sqs           = "${local.prefix}-sec-app-sqs-karpenter"
     pod_identity_lbc        = "${local.prefix}-sec-app-iam-lbc"
     pod_identity_karpenter  = "${local.prefix}-sec-app-iam-karpenter"
@@ -89,7 +96,7 @@ locals {
     rds_pg                   = "${local.prefix}-sec-db-rds-pg"
     rds_sg                   = "${local.prefix}-sec-db-sg-rds"
     rds_kms_alias            = "alias/${local.prefix}-sec-db-kms-rds"
-    rds_dump_role            = "${local.prefix}-sec-db-role-dump"
+    rds_dump_role            = "${local.prefix}-sec-db-iam-dump"
     redis_session            = "${local.prefix}-sec-app-redis-session"
     redis_sng                = "${local.prefix}-sec-app-redis-sng"
     redis_sg                 = "${local.prefix}-sec-app-sg-redis"
@@ -100,15 +107,16 @@ locals {
     aws_secret_monitoring_rw = "${var.project}/${var.env}/monitoring/remote-write"
 
     # AWS Edge / Web (ALB·ACM·WAF·CloudFront·Route 53 헬스체크)
-    alb_ext        = "${local.prefix}-pub-web-alb"
-    alb_sg_cf      = "${local.prefix}-pub-web-sg-cf"
-    alb_sg_r53hc   = "${local.prefix}-pub-web-sg-r53hc"
+    # 11/28 결정(Q22): 프라이빗 서브넷 안 리소스는 pri → 내부 ALB·ALB SG·VPC origin 은 pri
+    # 내부 ALB 는 LBC 가 만들고(gitops Ingress load-balancer-name), Terraform 은 data 조회만 함
+    alb            = "${local.prefix}-pri-web-alb"
+    alb_sg         = "${local.prefix}-pri-web-sg-alb"
     acm_alb        = "${local.prefix}-pub-web-acm-alb"
     acm_cf         = "${local.prefix}-pub-web-acm-cf"
     r53_hc_primary = "${local.prefix}-pub-web-r53-hc-primary"
     waf_web_acl    = "${local.prefix}-pub-web-waf"
     cloudfront     = "${local.prefix}-pub-web-cf"
-    cf_vpc_origin  = "${local.prefix}-pub-web-vpcorigin"
+    cf_vpc_origin  = "${local.prefix}-pri-web-cf-vpco"
 
     # AWS Observability (CloudWatch Alarms & SNS — managed infra only; Grafana+VM handles Pod/APM)
     sns_alert          = "${local.prefix}-sec-cmn-sns-alert"
@@ -120,11 +128,12 @@ locals {
     cw_vpn_tunnel_base = "${local.prefix}-sec-cmn-cw-vpn"
 
     # GCP Common / Network / VPN (DR 대기 사이트 네트워크·HA VPN)
-    tfstate_gcs         = "${var.project}-gcp-${var.env}-sec-cmn-gcs-tfstate"
-    gcp_app_subnet      = "${local.prefix}-pri-app-subnet"
+    tfstate_gcs         = "${var.project}-gcp-${var.env}-sec-cmn-gcs-tfstate-${local.bucket_suffix}"
+    gcp_app_subnet      = "${local.prefix}-pri-app-sub-asne3"
+    gcp_mgmt_subnet     = "${local.prefix}-pri-cmn-sub-asne3"
     gcp_psa             = "${local.prefix}-sec-db-psa"
     gcp_nat_router      = "${local.prefix}-pri-cmn-router-nat"
-    gcp_nat             = "${local.prefix}-pri-cmn-nat"
+    gcp_nat             = "${local.prefix}-pri-cmn-nat-asne3"
     gcp_fw_iap_ssh      = "${local.prefix}-pri-cmn-fw-allow-iap"
     gcp_fw_allow_hc     = "${local.prefix}-pri-cmn-fw-allow-hc"
     gcp_vm_mgmt         = "${local.prefix}-pri-cmn-vm-mgmt"
@@ -139,7 +148,7 @@ locals {
     gcp_dms_src_rds               = "${local.prefix}-sec-db-dms-src-rds"
     gcp_dms_dst_sql               = "${local.prefix}-sec-db-dms-dst-sql"
     gcp_dms_job                   = "${local.prefix}-sec-db-dms-job"
-    gcp_dump_bucket               = "${local.prefix}-sec-db-gcs-dump"
+    gcp_dump_bucket               = "${local.prefix}-sec-db-gcs-dump-${local.bucket_suffix}"
     gcp_secret_db_app             = "${var.project}-${var.env}-db-app"
     gcp_secret_mail               = "${var.project}-${var.env}-mail"
     gcp_secret_monitoring_grafana = "${var.project}-${var.env}-monitoring-grafana"
@@ -151,7 +160,7 @@ locals {
     gcp_lb_https_proxy  = "${local.prefix}-pub-web-lb-https"
     gcp_lb_fr80         = "${local.prefix}-pub-web-lb-fr80"
     gcp_lb_fr443        = "${local.prefix}-pub-web-lb-fr443"
-    gcp_notice_bucket   = "${local.prefix}-pub-web-gcs-notice"
+    gcp_notice_bucket   = "${local.prefix}-pub-web-gcs-notice-${local.bucket_suffix}"
     gcp_notice_backend  = "${local.prefix}-pub-web-lb-bb-notice"
     gcp_lb_bs_app       = "${local.prefix}-pub-web-lb-bs-app"
     gcp_lb_hc_app       = "${local.prefix}-pub-web-lb-hc-app"
