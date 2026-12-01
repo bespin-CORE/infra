@@ -18,6 +18,7 @@ on:
       - ".terraform-version"
       - "Makefile"
       - "tfvars/**"
+      - "scripts/**" # envs/aws-prod 가 file() 로 읽는 스크립트 (관리 EC2 user_data)
 
 # [권한] 최소 권한 원칙
 # - contents: read → 코드 체크아웃만
@@ -37,7 +38,7 @@ jobs:
   # [1단계] 정적 검사: 자격증명 없이 실행 → 포크 PR 포함 모든 PR에서 실행
   # - .tf 파일이 아직 없는 초기 스캐폴드 상태에서는 Makefile이 SKIP 처리해 통과
   static-checks:
-    name: Static Checks (fmt, common_variables, validate, tflint 4 roots)
+    name: Static Checks (fmt, common_variables, validate, tflint roots + modules)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -81,8 +82,9 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: tflint --init --config="$(pwd)/.tflint.hcl"
 
-      # [린트 실행] 4개 루트에 tflint 실행, 한 루트라도 위반 시 job 실패 (Makefile set -euo pipefail)
-      - name: TFLint 4 roots
+      # [린트 실행] 4개 루트 + 모듈 폴더(modules/aws·gcp/*) 단독 tflint, 하나라도 위반 시 job 실패 (Makefile set -euo pipefail)
+      #   모듈 단독 검사: 루트에서 검사하면 모듈 안 var.* 태그를 건너뛰어 태그 누락을 못 잡음
+      - name: TFLint 4 roots + modules
         run: make tflint
 
   # [2단계] 읽기 전용 plan: 정적 검사 통과 후 클라우드 읽기 전용 자격증명으로 실행
@@ -113,7 +115,7 @@ jobs:
           - root: envs/aws-prod
             cloud: aws
             tfvars_key: aws-prod
-            watch: "^envs/aws-prod/|^modules/aws/|^modules/naming/|^tfvars/|^\\.terraform-version$"
+            watch: "^envs/aws-prod/|^modules/aws/|^scripts/|^modules/naming/|^tfvars/|^\\.terraform-version$"
           - root: envs/gcp-prod
             cloud: gcp
             tfvars_key: gcp-prod

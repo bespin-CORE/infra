@@ -56,10 +56,9 @@ rule "terraform_naming_convention" {
 # - 무엇: 아래 11개 태그 중 하나라도 빠진 AWS 리소스가 있으면 린트 실패
 # - 왜: 비용 집계(cost_center·tier·part)·소유자 추적(team·owner)·정리 대상 구분(lifecycle)·
 #   DR 역할 구분(dr_role)에 쓰이므로, 태그 누락을 PR 단계에서 막기 위함
-# - 11개 구성: provider default_tags 9개(project, env, cloud, dr_role, team, owner,
-#   cost_center, managed_by, part) + 리소스별 2개(tier, lifecycle)
-# - 주의: tflint 는 module 출력값을 평가하지 못함. default_tags 는 루트 providers.tf 에서 var.* 로,
-#   tier·lifecycle 은 리소스 tags 에 var.tier·var.lifecycle_tag(또는 리터럴)로 붙여야 실제로 검사됨
+# - 검사 위치: 모듈 리소스는 모듈 폴더 단독 검사(make tflint 의 MODULE_DIRS)에서만 실제로 검사됨
+#   (루트 검사는 모듈 안 var.* 태그를 건너뛰고, 단독 검사는 루트 default_tags 를 보지 못함)
+#   → 모듈 리소스는 11개를 모두 var.* 로 직접 붙임. module 출력값(module.naming.*)은 평가 불가
 rule "aws_resource_missing_tags" {
   enabled = true
   tags = [

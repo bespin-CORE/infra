@@ -1,10 +1,56 @@
-# =============================================================================
-# envs/aws-prod — 출력값 (1단계: 의도적으로 비어 있음)
-# - 왜 비어 있나: 1단계는 modules/naming 만 호출해 실제 리소스가 없으므로 내보낼 값이 없음
-#   (naming 결과는 루트 내부에서만 쓰므로 출력할 필요 없음)
-# - 파일을 미리 두는 이유: 루트 표준 파일 구성(versions·providers·backend·main·variables·outputs)을
-#   고정해 다음 단계 PR 이 어디에 무엇을 추가할지 명확하게 하기 위함
-# - 추가 예정: 리소스 모듈이 들어올 때 다른 루트·운영 작업에 필요한 값만 출력
-#   (예: VPC ID·서브넷 ID, ECR 저장소 URL, RDS 엔드포인트 등)
-#   public 레포이므로 민감 값은 sensitive = true 로 표시하고 CI 로그에는 출력하지 않음
-# =============================================================================
+# 모듈 출력을 <모듈명>_<출력명> 으로 다시 내보냄 (AGENTS A4). 민감 값은 sensitive = true
+
+output "vpc_vpc_id" {
+  description = "gitops: LBC vpcId"
+  value       = module.vpc.vpc_id
+}
+
+output "vpc_vpc_cidr" {
+  value = module.vpc.vpc_cidr
+}
+
+output "vpc_public_subnet_ids" {
+  value = module.vpc.public_subnet_ids
+}
+
+output "vpc_private_app_subnet_ids" {
+  value = module.vpc.private_app_subnet_ids
+}
+
+output "vpc_private_db_subnet_ids" {
+  value = module.vpc.private_db_subnet_ids
+}
+
+output "vpc_private_route_table_ids" {
+  description = "앱 서브넷 라우팅 테이블 (2a, 2c). VPN 라우트 전파 대상"
+  value       = module.vpc.private_route_table_ids
+}
+
+output "vpc_db_route_table_id" {
+  value = module.vpc.db_route_table_id
+}
+
+output "vpc_nat_public_ips" {
+  value = module.vpc.nat_public_ips
+}
+
+output "vpc_mgmt_sg_id" {
+  value = module.vpc.mgmt_sg_id
+}
+
+output "vpc_mgmt_iam_role_arn" {
+  value = module.vpc.mgmt_iam_role_arn
+}
+
+output "vpc_mgmt_instance_profile_name" {
+  value = module.vpc.mgmt_instance_profile_name
+}
+
+output "vpc_mgmt_instance_id" {
+  description = "aws ssm start-session --target <이 값>"
+  value       = module.vpc.mgmt_instance_id
+}
+
+output "vpc_mgmt_private_ip" {
+  value = module.vpc.mgmt_private_ip
+}
