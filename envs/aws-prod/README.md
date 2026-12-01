@@ -9,7 +9,7 @@ AWS 주 사이트(`dr_role = primary`) 인프라를 관리하는 Terraform 루�
 | --- | --- |
 | `versions.tf` | Terraform `>= 1.11`, provider `aws ~> 6.9` (lock `6.74.0`), `random ~> 3.6` 버전 제약 |
 | `providers.tf` | 기본 AWS provider(`var.aws_region`) + `us_east_1` 별칭 provider. 둘 다 필수 태그 9개를 `default_tags`(`var.*`로 직접, tflint 검사용)로 부착 |
-| `backend.tf` | S3 partial backend. `bucket`은 `init -backend-config`로 주입, `use_lockfile`로 잠금. `encrypt`는 생략 — `kms_key_id` 없이 `encrypt = true`면 `AES256` 헤더가 강제돼 버킷 기본 SSE-KMS를 덮어쓰므로, 버킷 기본 암호화(KMS 키)가 자동 적용되게 함 |
+| `backend.tf` | S3 partial backend. `bucket`은 `init -backend-config`로 주입, `use_lockfile`로 잠금, `encrypt = true`로 S3 기본 암호화(SSE-S3, AES256, 무료) 적용 (CMK 미사용) |
 | `common_variables.tf` | 필수 태그 11개 값을 담은 공통 변수. 루트·Child Module 전체가 바이트 단위로 같은 파일 (`make check-common-vars`로 검사) |
 | `.terraform.lock.hcl` | provider 버전·해시 고정 (로컬·CI 동일 버전 보장) |
 | `main.tf` | `module "naming"`, `module "vpc"` 호출 |

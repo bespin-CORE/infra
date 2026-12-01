@@ -11,12 +11,6 @@ output "state_bucket_name" {
   value       = aws_s3_bucket.tfstate.bucket
 }
 
-# state 버킷 암호화 KMS 키. 다른 역할에 state 접근 권한을 줄 때 kms:Decrypt 대상
-output "state_kms_key_arn" {
-  description = "state 버킷을 암호화하는 KMS 키 ARN"
-  value       = aws_kms_key.tfstate.arn
-}
-
 # 계정에 하나뿐인 GitHub OIDC 공급자. 이후 이미지 push 역할 등도 이 공급자를 신뢰 대상으로 씀
 output "github_oidc_provider_arn" {
   description = "GitHub Actions OIDC 공급자 ARN"
