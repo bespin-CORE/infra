@@ -13,8 +13,9 @@ variable "project" {
   default     = "vetcore"
 
   validation {
-    condition     = can(regex("^[a-z][a-z0-9-]*[a-z0-9]$", var.project))
-    error_message = "project must use lowercase letters, numbers, and hyphens only."
+    # [인수인계] 16자 상한: GCP SA ID(<project>-<env>-gke-node)가 30자 제한을 넘지 않도록 보장 (네이밍 규칙 수정본 2.3)
+    condition     = length(var.project) <= 16 && can(regex("^[a-z][a-z0-9-]*[a-z0-9]$", var.project))
+    error_message = "project must be at most 16 chars and use lowercase letters, numbers, and hyphens only."
   }
 }
 
@@ -85,15 +86,17 @@ variable "managed_by" {
   }
 }
 
-# lifecycle 태그 값(persistent=유지, test=정리 대상)
+# lifecycle 태그 값(permanent=유지, test=정리 대상)
 # - 변수명이 lifecycle_tag 인 이유: lifecycle 은 Terraform 예약어라 변수명으로 쓸 수 없음
+# - [인수인계] 기본값을 네이밍 규칙 수정본 5.1 공식값 "permanent" 로 변경.
+#   기존 tfvars 의 "persistent" 는 하위 호환을 위해 계속 허용 (점진 전환 후 제거 예정)
 variable "lifecycle_tag" {
-  description = "Lifecycle tag value (persistent or test). Named lifecycle_tag to avoid reserved keyword conflict."
+  description = "Lifecycle tag value (permanent, persistent(legacy), or test). Named lifecycle_tag to avoid reserved keyword conflict."
   type        = string
-  default     = "persistent"
+  default     = "permanent"
 
   validation {
-    condition     = contains(["persistent", "test"], var.lifecycle_tag)
-    error_message = "lifecycle_tag must be either 'persistent' or 'test'."
+    condition     = contains(["permanent", "persistent", "test"], var.lifecycle_tag)
+    error_message = "lifecycle_tag must be one of 'permanent', 'persistent', or 'test'."
   }
 }

@@ -47,7 +47,7 @@ jobs:
 
       # [Terraform 버전 읽기] setup-terraform@v3 는 terraform_version_file 입력을 지원하지 않음
       # - 예전에는 terraform_version_file 을 넘겨 "Unexpected input(s)" 경고가 나고 latest 가 설치됐음
-      # - .terraform-version(예 1.11.4) 내용을 공백·개행 제거 후 읽어 terraform_version 으로 넘김
+      # - .terraform-version(예 1.15.8) 내용을 공백·개행 제거 후 읽어 terraform_version 으로 넘김
       #   → 로컬·CI·drift 가 항상 같은 버전을 쓰도록 고정 (버전을 바꿀 땐 .terraform-version 만 수정)
       - name: Read Terraform version
         id: tfver

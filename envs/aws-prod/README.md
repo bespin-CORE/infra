@@ -7,7 +7,7 @@ AWS 주 사이트(`dr_role = primary`) 인프라를 관리하는 Terraform 루�
 
 | 파일 | 내용 |
 | --- | --- |
-| `versions.tf` | Terraform `>= 1.11`, provider `aws ~> 5.80`, `random ~> 3.6` 버전 제약 |
+| `versions.tf` | Terraform `>= 1.11`, provider `aws ~> 6.9` (lock `6.74.0`), `random ~> 3.6` 버전 제약 |
 | `providers.tf` | 기본 AWS provider(`var.aws_region`) + `us_east_1` 별칭 provider. 둘 다 `modules/naming` 공통 태그를 `default_tags`로 부착 |
 | `backend.tf` | S3 partial backend. `bucket`은 `init -backend-config`로 주입, `use_lockfile`로 잠금 |
 | `common_variables.tf` | 모든 루트가 똑같이 갖는 공통 변수 (`make check-common-vars`로 동일성 검사) |
