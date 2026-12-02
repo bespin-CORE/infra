@@ -304,3 +304,47 @@ variable "edge_create_cloudfront" {
   type        = bool
   default     = false
 }
+
+# -----------------------------------------------------------------------------
+# modules/aws/registry — ECR·CI push 역할 (registry_ 접두사)
+# - 모두 기본값이 있어 기존 tfvars(S3 tfvars/aws-prod/terraform.tfvars)를 고치지 않아도 plan 이 통과함
+# -----------------------------------------------------------------------------
+
+# null 이면 모듈이 https://token.actions.githubusercontent.com 공급자를 계정에서 조회
+variable "registry_github_oidc_provider_arn" {
+  description = "GitHub Actions OIDC 공급자 ARN (null 이면 URL 로 조회)"
+  type        = string
+  default     = null
+}
+
+# 아래 3개 조합(repo:<org>/<repo>:ref:refs/heads/<branch>)만 ECR push 역할을 맡을 수 있음
+variable "registry_github_org" {
+  description = "ECR push 를 허용할 GitHub 조직 이름"
+  type        = string
+  default     = "bespin-CORE"
+}
+
+variable "registry_app_repo_name" {
+  description = "이미지를 빌드·push 하는 GitHub 앱 레포 이름"
+  type        = string
+  default     = "app"
+}
+
+variable "registry_allowed_branch" {
+  description = "ECR push 를 허용할 브랜치 이름"
+  type        = string
+  default     = "main"
+}
+
+# 수명주기 정책 값 (자세한 이유는 modules/aws/registry/variables.tf)
+variable "registry_keep_tagged_images" {
+  description = "레포별로 보관할 태그 이미지 최대 개수"
+  type        = number
+  default     = 20
+}
+
+variable "registry_untagged_expire_days" {
+  description = "태그 없는 이미지를 지우기까지의 일수"
+  type        = number
+  default     = 7
+}

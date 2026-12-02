@@ -197,3 +197,23 @@ output "edge_cloudfront_domain_name" {
   description = "CloudFront 기본 도메인"
   value       = module.edge.cloudfront_domain_name
 }
+
+# -----------------------------------------------------------------------------
+# modules/aws/registry — ECR·CI push 역할
+# -----------------------------------------------------------------------------
+# gitops values 의 image.repository 값 (키: web·was)
+output "registry_repository_urls" {
+  description = "ECR 레포 URL 맵 (web·was)"
+  value       = module.registry.repository_urls
+}
+
+output "registry_repository_arns" {
+  description = "ECR 레포 ARN 맵 (web·was)"
+  value       = module.registry.repository_arns
+}
+
+# 앱 레포 GitHub 변수 AWS_CI_PUSH_ROLE_ARN 에 넣을 값 (configure-aws-credentials 의 role-to-assume)
+output "registry_ci_push_role_arn" {
+  description = "GitHub Actions ECR push 역할 ARN"
+  value       = module.registry.ci_push_role_arn
+}
