@@ -55,11 +55,18 @@ variable "enable_cluster_resources" {
   default     = false
 }
 
+variable "eks_allow_cluster_destroy" {
+  description = "true 일 때만 클러스터가 있는 상태에서 enable_cluster_resources=false(EKS·Pod Identity 삭제)를 허용 (guards.tf phase_down_guard)"
+  type        = bool
+  default     = false
+}
+
 # -----------------------------------------------------------------------------
 # modules/aws/eks · modules/aws/pod-identity (eks_ 접두사)
 #   노드·NAT 내리고 올리기
-#     내릴 때: ① eks_ng_system_enabled=false → apply (노드 0대)
-#              ② vpc_enable_nat=false        → apply (노드가 남아 있으면 guards.tf 가 plan 을 막음)
+#     내릴 때: ⓪ kubectl delete nodepool --all (Karpenter 노드 정리)
+#              ① eks_ng_system_enabled=false → apply (노드 0대)
+#              ② vpc_enable_nat=false        → apply, -target 금지 (노드가 남아 있으면 guards.tf 가 plan 을 막음)
 #     올릴 때: 둘 다 true → apply 한 번 (NAT·경로 생성 후 노드가 올라옴)
 # -----------------------------------------------------------------------------
 variable "eks_ng_system_enabled" {
@@ -68,7 +75,8 @@ variable "eks_ng_system_enabled" {
   default     = true
 
   validation {
-    condition     = !var.eks_ng_system_enabled || var.vpc_enable_nat
+    # Phase 1(enable_cluster_resources=false)에는 노드 그룹이 없으므로 검사하지 않음
+    condition     = !var.enable_cluster_resources || !var.eks_ng_system_enabled || var.vpc_enable_nat
     error_message = "NAT가 꺼진 상태(vpc_enable_nat=false)에서는 노드를 켤 수 없습니다. 인터넷 경로 없이 노드가 뜨면 조인에 실패합니다. vpc_enable_nat=true 도 같이 지정하세요."
   }
 }

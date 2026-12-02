@@ -36,6 +36,28 @@ apply는 항상 사람이 직접 수동으로 실행합니다 (Makefile에 apply
 make plan-aws          # 읽기 전용 plan, tfvars는 state 버킷에서 받아 사용 후 삭제
 ```
 
+## 가드 (`guards.tf`)
+
+| 가드 | 막는 상황 | 풀기 |
+| --- | --- | --- |
+| `phase_down_guard` | EKS 클러스터가 있는데 `enable_cluster_resources=false`(PHASE=1, 기본값)로 plan → EKS·Pod Identity 전체 삭제 plan | `PHASE=2`로 실행. 정말 내릴 때만 `eks_allow_cluster_destroy=true` |
+| `nat_off_guard` | 클러스터 노드(ng-system + Karpenter)가 떠 있는데 `vpc_enable_nat=false` | 아래 순서대로 노드를 먼저 0대로 |
+
+## NAT 끄기·켜기 순서
+
+노드는 private 서브넷에서 NAT로 AWS API·ECR에 나갑니다. NAT가 먼저 없어지면 Karpenter가 자기 노드를 지우지 못해 EC2가 남을 수 있습니다.
+
+```bash
+# 끌 때
+kubectl delete nodepool --all          # 1) Karpenter 앱 노드 정리
+kubectl get nodeclaims                 #    비어 있을 때까지 대기
+# 2) tfvars: eks_ng_system_enabled = false → terraform apply (ng-system 0대)
+kubectl get nodes                      # 3) No resources found 확인
+# 4) tfvars: vpc_enable_nat = false → terraform apply (-target 금지: 가드가 평가되지 않음)
+
+# 켤 때: vpc_enable_nat = true, eks_ng_system_enabled = true → terraform apply → NodePool 다시 적용
+```
+
 ## 로드맵 (단계별 모듈 추가)
 
 모듈은 한 PR에 하나씩 `main.tf`에 `module` 블록으로 추가하고, 필요한 변수·출력만 같은 PR에서 함께 추가합니다.

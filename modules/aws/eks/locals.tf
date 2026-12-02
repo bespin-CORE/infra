@@ -56,10 +56,11 @@ locals {
   # - 관리 EC2 역할 키는 계정 ID + naming 이름으로 plan 때 계산 (var.mgmt_iam_role_arn 은 VPC 와 같은 apply 에서
   #   만들면 apply 전까지 값을 몰라 for_each 키로 쓰면 "Invalid for_each argument" 로 plan 이 실패함)
   # - 값은 vpc 모듈 출력을 그대로 써서 역할이 만들어진 뒤에 Access Entry 가 생기게 함
-  # - merge 로 같은 ARN 은 하나만 남음 (tfvars 에 관리 EC2 역할을 또 넣어도 안전)
+  # - distinct: tfvars 목록 안에 같은 ARN 이 두 번 있으면 for 식이 "Duplicate object key" 로 실패하므로 중복 제거
+  # - merge 로 관리 EC2 역할과 겹치는 ARN 은 하나만 남음 (tfvars 에 관리 EC2 역할을 또 넣어도 안전)
   mgmt_role_arn_key = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/${module.naming.names.ec2_mgmt_role}"
   cluster_admins = merge(
-    { for a in var.admin_principal_arns : a => a },
+    { for a in distinct(var.admin_principal_arns) : a => a },
     { (local.mgmt_role_arn_key) = var.mgmt_iam_role_arn },
   )
 

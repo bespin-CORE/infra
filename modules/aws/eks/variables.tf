@@ -78,6 +78,12 @@ variable "public_access_cidrs" {
     condition     = !contains(var.public_access_cidrs, "0.0.0.0/0")
     error_message = "0.0.0.0/0 은 허용하지 않습니다. 사무실·집 공인 IP/32 로 제한하세요."
   }
+
+  # 퍼블릭을 켜고 목록을 비우면 AWS 가 0.0.0.0/0(전체 공개)으로 처리하므로 막음
+  validation {
+    condition     = !var.endpoint_public_access || length(var.public_access_cidrs) > 0
+    error_message = "endpoint_public_access = true 이면 public_access_cidrs 가 최소 1개 필요합니다 (비우면 AWS 가 0.0.0.0/0 으로 엽니다)."
+  }
 }
 
 variable "application_log_retention_days" {

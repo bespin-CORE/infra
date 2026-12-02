@@ -27,12 +27,18 @@ data "aws_iam_policy_document" "fluent_bit" {
       "logs:CreateLogStream",
       "logs:PutLogEvents",
       "logs:DescribeLogStreams",
-      "logs:DescribeLogGroups",
     ]
     resources = [
       var.application_log_group_arn,
       "${var.application_log_group_arn}:*",
     ]
+  }
+
+  # DescribeLogGroups 는 특정 로그 그룹 ARN 으로 제한할 수 없는 목록 조회 API (읽기 전용)
+  statement {
+    sid       = "DescribeLogGroups"
+    actions   = ["logs:DescribeLogGroups"]
+    resources = ["*"]
   }
 }
 
