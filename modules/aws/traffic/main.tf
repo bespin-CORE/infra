@@ -121,7 +121,7 @@ data "aws_iam_policy_document" "logs" {
     }
   }
 
-  # VPC Flow Logs (vpc-flow/AWSLogs/<ACCOUNT_ID>/*)
+  # VPC Flow Logs 및 CloudFront 표준 로그 v2 (vpc-flow/AWSLogs/..., cloudfront/AWSLogs/...)
   statement {
     sid    = "AWSLogDeliveryAclCheck"
     effect = "Allow"
@@ -150,8 +150,11 @@ data "aws_iam_policy_document" "logs" {
       identifiers = ["delivery.logs.amazonaws.com"]
     }
 
-    actions   = ["s3:PutObject"]
-    resources = ["${aws_s3_bucket.logs.arn}/vpc-flow/AWSLogs/${data.aws_caller_identity.current.account_id}/*"]
+    actions = ["s3:PutObject"]
+    resources = [
+      "${aws_s3_bucket.logs.arn}/vpc-flow/AWSLogs/${data.aws_caller_identity.current.account_id}/*",
+      "${aws_s3_bucket.logs.arn}/cloudfront/AWSLogs/${data.aws_caller_identity.current.account_id}/*",
+    ]
 
     condition {
       test     = "StringEquals"
@@ -281,7 +284,7 @@ data "aws_iam_policy_document" "waf_logs" {
     condition {
       test     = "ArnLike"
       variable = "aws:SourceArn"
-      values   = ["arn:aws:wafv2:us-east-1:${data.aws_caller_identity.current.account_id}:*"]
+      values   = ["arn:aws:logs:us-east-1:${data.aws_caller_identity.current.account_id}:*"]
     }
   }
 
@@ -312,7 +315,7 @@ data "aws_iam_policy_document" "waf_logs" {
     condition {
       test     = "ArnLike"
       variable = "aws:SourceArn"
-      values   = ["arn:aws:wafv2:us-east-1:${data.aws_caller_identity.current.account_id}:*"]
+      values   = ["arn:aws:logs:us-east-1:${data.aws_caller_identity.current.account_id}:*"]
     }
   }
 }
