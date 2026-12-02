@@ -170,3 +170,35 @@ module "traffic" {
   enable_waf_bucket                = var.traffic_enable_waf_bucket
   enable_notice_bucket             = var.traffic_enable_notice_bucket
 }
+
+# 외부 진입: ACM 2개(서울·us-east-1)·ALB 보안 그룹·CloudFront(VPC origin → LBC 내부 ALB)·Route 53 Alias
+# CloudFront 는 2단계: edge_create_cloudfront=false 로 apply → gitops Ingress 로 ALB 생성 → true 로 apply
+module "edge" {
+  source = "../../modules/aws/edge"
+
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  project       = var.project
+  env           = var.env
+  cloud         = var.cloud
+  dr_role       = var.dr_role
+  team          = var.team
+  owner         = var.owner
+  cost_center   = var.cost_center
+  managed_by    = var.managed_by
+  tier          = "web"
+  lifecycle_tag = var.lifecycle_tag
+  part          = "network"
+
+  domain_name       = var.edge_domain_name
+  vpc_id            = module.vpc.vpc_id
+  vpc_cidr          = module.vpc.vpc_cidr
+  create_cloudfront = var.edge_create_cloudfront
+
+  # 503 공지 페이지는 traffic 모듈의 notice 버킷 재사용 (OAC·버킷 정책·파일은 edge 가 연결)
+  notice_bucket_name = module.traffic.notice_bucket_name
+  notice_bucket_arn  = module.traffic.notice_bucket_arn
+}

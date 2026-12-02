@@ -133,3 +133,31 @@ output "traffic_notice_bucket_arn" {
   description = "us-east-1 503 정적 공지 페이지 S3 버킷 ARN"
   value       = module.traffic.notice_bucket_arn
 }
+
+# -----------------------------------------------------------------------------
+# modules/aws/edge — 인증서·ALB SG·CloudFront
+# -----------------------------------------------------------------------------
+output "edge_acm_alb_certificate_arn" {
+  description = "ALB 인증서 ARN (서울). LBC 가 Ingress tls.hosts 로 자동 탐색"
+  value       = module.edge.acm_alb_certificate_arn
+}
+
+output "edge_acm_cf_certificate_arn" {
+  description = "CloudFront 인증서 ARN (us-east-1)"
+  value       = module.edge.acm_cf_certificate_arn
+}
+
+output "edge_alb_security_group_name" {
+  description = "gitops Ingress alb.ingress.kubernetes.io/security-groups 값"
+  value       = module.edge.alb_security_group_name
+}
+
+output "edge_cloudfront_distribution_id" {
+  description = "CloudFront 배포 ID (edge_create_cloudfront = false 면 null)"
+  value       = module.edge.cloudfront_distribution_id
+}
+
+output "edge_cloudfront_domain_name" {
+  description = "CloudFront 기본 도메인"
+  value       = module.edge.cloudfront_domain_name
+}
