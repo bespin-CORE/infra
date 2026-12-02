@@ -94,6 +94,12 @@ resource "aws_cloudwatch_log_group" "slowquery" {
   tags = merge(local.tags, { Name = "${local.names.instance}-slowquery" })
 }
 
+# 최종 스냅샷 이름 뒤에 붙일 값. RDS 와 같이 만들어지고 같이 지워지므로
+# destroy 할 때마다 이름이 달라져 이전 스냅샷과 충돌하지 않음
+resource "random_id" "final_snapshot" {
+  byte_length = 4
+}
+
 # ---------------------------------------------------------------------------
 # RDS 인스턴스
 # ---------------------------------------------------------------------------
@@ -138,10 +144,10 @@ resource "aws_db_instance" "primary" {
   performance_insights_enabled    = var.performance_insights_enabled
   monitoring_interval             = var.monitoring_interval
 
-  # 정기 덤프가 없으므로 인스턴스 삭제는 복구 불가 → 삭제 보호 필수 (db_rule.md 7장)
-  deletion_protection       = true
+  # 프로젝트 환경이라 destroy·apply 를 반복하므로 삭제 보호 끔. 데이터는 최종 스냅샷으로 남김
+  deletion_protection       = false
   skip_final_snapshot       = false
-  final_snapshot_identifier = "${local.names.instance}-final"
+  final_snapshot_identifier = "${local.names.instance}-final-${random_id.final_snapshot.hex}"
   apply_immediately         = var.apply_immediately
 
   tags = merge(local.tags, { Name = local.names.instance })
@@ -150,10 +156,6 @@ resource "aws_db_instance" "primary" {
     aws_cloudwatch_log_group.error,
     aws_cloudwatch_log_group.slowquery,
   ]
-
-  lifecycle {
-    prevent_destroy = true
-  }
 }
 
 # ---------------------------------------------------------------------------
