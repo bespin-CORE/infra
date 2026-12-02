@@ -48,6 +48,12 @@ variable "admin_principal_arns" {
   default     = []
 }
 
+variable "viewer_principal_arns" {
+  description = "클러스터 읽기 전용 IAM 사용자·역할 ARN 목록 (AmazonEKSAdminViewPolicy). 관리자 목록에도 있으면 관리자 권한만 적용"
+  type        = list(string)
+  default     = []
+}
+
 # -----------------------------------------------------------------------------
 # 클러스터
 # -----------------------------------------------------------------------------

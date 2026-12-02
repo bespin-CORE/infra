@@ -123,6 +123,12 @@ variable "eks_admin_principal_arns" {
   default     = []
 }
 
+variable "eks_viewer_principal_arns" {
+  description = "클러스터 읽기 전용 IAM 사용자·역할 ARN 목록 (AmazonEKSAdminViewPolicy, 변경 불가). 관리자 목록과 겹치면 관리자 권한만 적용"
+  type        = list(string)
+  default     = []
+}
+
 variable "eks_ng_system_release_version" {
   description = <<-EOT
     ng-system AMI 릴리스 버전 고정. 확인:

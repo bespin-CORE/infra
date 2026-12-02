@@ -91,6 +91,7 @@ module "eks" {
   deletion_protection            = var.eks_deletion_protection
   addon_versions                 = var.eks_addon_versions
   admin_principal_arns           = var.eks_admin_principal_arns
+  viewer_principal_arns          = var.eks_viewer_principal_arns
 
   ng_system_release_version = var.eks_ng_system_release_version
   ng_system_instance_types  = var.eks_ng_system_instance_types

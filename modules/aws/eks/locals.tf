@@ -64,6 +64,12 @@ locals {
     { (local.mgmt_role_arn_key) = var.mgmt_iam_role_arn },
   )
 
+  # 클러스터 읽기 전용 Access Entry. 한 주체에 Access Entry 는 하나만 만들 수 있으므로 관리자와 겹치면 뺌
+  cluster_viewers = {
+    for a in distinct(var.viewer_principal_arns) : a => a
+    if !contains(keys(local.cluster_admins), a)
+  }
+
   # 시스템 노드에만 뜨고 ng-system 테인트를 견디게 (coredns, metrics-server, ebs-csi controller)
   system_pod_placement = {
     nodeSelector = { "node-role" = "system" }
