@@ -171,6 +171,64 @@ module "traffic" {
   enable_notice_bucket             = var.traffic_enable_notice_bucket
 }
 
+# 로드맵 4단계 — RDS MySQL 8.4 (담당 ④)
+module "db" {
+  source = "../../modules/aws/db"
+
+  project       = var.project
+  env           = var.env
+  cloud         = var.cloud
+  dr_role       = var.dr_role
+  team          = var.team
+  owner         = var.owner
+  cost_center   = var.cost_center
+  managed_by    = var.managed_by
+  tier          = "db"
+  lifecycle_tag = var.lifecycle_tag
+  part          = "data"
+
+  vpc_id        = module.vpc.vpc_id
+  db_subnet_ids = module.vpc.private_db_subnet_ids
+
+  # 3306 허용 출발지. 키는 규칙 이름이라 한 번 정하면 바꾸지 않음
+  #   mgmt: 관리 EC2 (스키마 적용·계정 생성·binlog 설정)
+  #   eks : EKS 클러스터 SG (앱 파드). Phase 2(enable_cluster_resources = true)에서만 추가
+  allowed_security_group_ids = merge(
+    { mgmt = module.vpc.mgmt_sg_id },
+    var.enable_cluster_resources ? { eks = module.eks[0].cluster_security_group_id } : {},
+  )
+}
+
+# 로드맵 4단계 — ElastiCache for Valkey, 세션·캐시 (담당 ④)
+module "cache" {
+  source = "../../modules/aws/cache"
+
+  project       = var.project
+  env           = var.env
+  cloud         = var.cloud
+  dr_role       = var.dr_role
+  team          = var.team
+  owner         = var.owner
+  cost_center   = var.cost_center
+  managed_by    = var.managed_by
+  tier          = "app"
+  lifecycle_tag = var.lifecycle_tag
+  part          = "data"
+
+  vpc_id           = module.vpc.vpc_id
+  cache_subnet_ids = module.vpc.private_db_subnet_ids # RDS와 같은 db 서브넷 2a·2c
+
+  # 6379 허용 출발지: EKS 클러스터 SG 만 (노드·파드). 관리 EC2 는 허용하지 않음
+  # eks 는 Phase 2(enable_cluster_resources = true)에서만 생기므로 그때만 규칙을 만듦
+  allowed_security_group_ids = var.enable_cluster_resources ? {
+    eks = module.eks[0].cluster_security_group_id
+  } : {}
+
+  # vetcore/prod/redis 는 apply 때마다 Terraform 이 새 토큰으로 다시 씀 → 잃을 값이 없음
+  # destroy 때 바로 지워 다음 apply 에서 같은 이름으로 다시 만들 수 있게 함
+  secret_recovery_window_days = 0
+}
+
 # 외부 진입: ACM 2개(서울·us-east-1)·ALB 보안 그룹·CloudFront(VPC origin → LBC 내부 ALB)·Route 53 Alias
 # CloudFront 는 2단계: edge_create_cloudfront=false 로 apply → gitops Ingress 로 ALB 생성 → true 로 apply
 module "edge" {
