@@ -5,6 +5,7 @@
 # - 용도 2: 기존 관리 EC2에 SSM 접속 후 수동 1회 실행 (bash setup-mgmt-ec2.sh)
 # - 특징:
 #   * Terraform / TFLint 미포함 (로컬 PC 실행 원칙 준수)
+#   * MySQL 8.4 공식 클라이언트(mysql, mysqldump) 설치 (기존 관리 EC2·RDS 8.4 맞춤, DB 접속 정보·스키마 미포함)
 #   * 버전 고정(Pinning) + SHA-256 체크섬 검증 + 멱등성(중복 실행 안전)
 #   * 기본 K9s --readonly 별칭 및 /etc/profile.d 적용
 # ==============================================================================
@@ -61,19 +62,34 @@ verify_sha256_file() {
 }
 
 # -----------------------------
-# 1. OS 기본 패키지 (AL2023 dnf)
+# 1. OS 기본 패키지 및 MySQL 8.4 클라이언트 (AL2023 dnf)
 #    참고: AL2023은 curl-minimal 기본 탑재이므로 curl 재설치를 피함
 # -----------------------------
 log "1/6 AL2023 필수 패키지 확인 및 설치"
 PKGS=(git jq tar gzip unzip shadow-utils)
-if [ "${INSTALL_MYSQL_CLIENT}" = "true" ]; then
-  PKGS+=(mariadb105)
-fi
 if [ "${INSTALL_DOCKER}" = "true" ]; then
   PKGS+=(docker)
 fi
 
 ${SUDO} dnf install -y "${PKGS[@]}" >/dev/null
+
+if [ "${INSTALL_MYSQL_CLIENT}" = "true" ]; then
+  if command -v mysql >/dev/null 2>&1 && mysql --version 2>/dev/null | grep -q "8\.4\." && command -v mysqldump >/dev/null 2>&1; then
+    log "1/6 MySQL 8.4 클라이언트(mysql, mysqldump) 이미 설치됨 (건너뜀)"
+  else
+    log "1/6 MySQL 8.4 공식 저장소 등록 및 클라이언트(mysql-community-client) 설치"
+    # 기존 mariadb105가 설치되어 있으면 파일 충돌 방지를 위해 제거
+    if rpm -q mariadb105 >/dev/null 2>&1; then
+      ${SUDO} dnf remove -y mariadb105 >/dev/null
+    fi
+    # MySQL 공식 저장소 등록 (기본 저장소가 8.4 LTS)
+    # 주의: DB 접속 정보와 스키마는 user_data 및 state 평문 노출 방지를 위해 포함하지 않음
+    if ! rpm -q mysql84-community-release >/dev/null 2>&1; then
+      ${SUDO} dnf install -y https://dev.mysql.com/get/mysql84-community-release-el9-1.noarch.rpm >/dev/null
+    fi
+    ${SUDO} dnf install -y mysql-community-client >/dev/null
+  fi
+fi
 
 if [ "${INSTALL_DOCKER}" = "true" ]; then
   ${SUDO} systemctl enable --now docker
@@ -176,6 +192,9 @@ done
 
 log "설치 완료:"
 echo "  aws         : $(aws --version 2>&1)"
+if [ "${INSTALL_MYSQL_CLIENT}" = "true" ]; then
+  echo "  mysql       : $(mysql --version)"
+fi
 echo "  kubectl     : $(kubectl version --client --output=yaml | grep gitVersion || kubectl version --client)"
 echo "  helm        : $(helm version --short)"
 echo "  k9s         : $(k9s version 2>/dev/null | grep -i '^Version:' || k9s version | head -n 1)"
