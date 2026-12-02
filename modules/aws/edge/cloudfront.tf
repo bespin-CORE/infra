@@ -209,17 +209,27 @@ resource "aws_cloudfront_distribution" "main" {
 }
 
 # 도메인 → CloudFront (apex + cf_san_prefixes, A·AAAA)
+# - allow_overwrite = false: 같은 이름 레코드가 이미 있으면(예: 다른 모듈의 DR 페일오버 레코드) 덮어쓰지 않고 실패
+#   (덮어쓴 뒤 create_cloudfront=false 로 끄면 원래 값이 복구되지 않음)
+# - create_cloudfront=false 는 롤백이 아니라 철거: 이 레코드가 지워져 도메인이 응답하지 않음
 resource "aws_route53_record" "cf_alias" {
   for_each = var.create_cloudfront ? local.cf_alias_records : {}
 
   zone_id         = data.aws_route53_zone.main.zone_id
   name            = each.value.name
   type            = each.value.type
-  allow_overwrite = true # 영역에 남아 있는 기존 레코드를 덮어씀
+  allow_overwrite = false
 
   alias {
     name                   = aws_cloudfront_distribution.main[0].domain_name
     zone_id                = aws_cloudfront_distribution.main[0].hosted_zone_id
     evaluate_target_health = false
   }
+
+  # 도메인을 CloudFront 로 돌리기 전에 CloudFront → ALB 443 허용과 공지 버킷 읽기 정책이 먼저 끝나야 함
+  # (배포만 기다리면 SG 규칙이 늦거나 실패했을 때 사이트가 502·403 상태로 공개됨)
+  depends_on = [
+    aws_vpc_security_group_ingress_rule.alb_from_cf,
+    aws_s3_bucket_policy.notice,
+  ]
 }

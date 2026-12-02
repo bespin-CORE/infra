@@ -35,6 +35,27 @@ CloudFront 는 ALB 가 있어야 만들 수 있어서 두 번에 나눕니다.
 
 ALB 가 없는데 `true` 로 plan 하면 `reading ELBv2 Load Balancers: couldn't find resource` 로 실패합니다.
 
+2차 apply 전 확인 (이 모듈은 ALB 를 이름으로만 찾고, 리스너·타깃 상태는 보지 않음):
+
+```bash
+aws elbv2 describe-load-balancers --names vetcore-aws-prod-pri-web-alb --query 'LoadBalancers[0].State.Code'   # active
+aws elbv2 describe-target-health --target-group-arn <Ingress 타깃 그룹 ARN> --query 'TargetHealthDescriptions[].TargetHealth.State'   # healthy
+```
+
+Alias 레코드는 ALB SG 인바운드(CloudFront → 443)와 공지 버킷 정책이 끝난 뒤에 만들어집니다 (`depends_on`).
+같은 이름 레코드가 영역에 이미 있으면 덮어쓰지 않고 실패합니다 (`allow_overwrite = false`).
+
+## 끄기·삭제 순서
+
+`edge_create_cloudfront = false` 는 롤백이 아니라 **철거**입니다. Alias 레코드가 지워져 도메인이 응답하지 않습니다.
+(이전 레코드를 복구하지 않음. 2026-12 기준 영역에는 NS·SOA 만 있어 복구할 값도 없음)
+
+모듈 전체를 지울 때는 LBC 가 만든 ALB 가 ALB SG 를 쓰고 있으므로 순서를 지킵니다.
+
+1. `edge_create_cloudfront = false` → apply (Alias·CloudFront·VPC origin 삭제)
+2. gitops Ingress 삭제 → LBC 가 ALB 삭제 (`aws elbv2 describe-load-balancers` 로 사라졌는지 확인)
+3. edge 모듈 제거 → apply (ALB SG·ACM 삭제. ALB 가 남아 있으면 SG 삭제가 멈춤)
+
 ## gitops Ingress 와 맞춰야 하는 값
 
 | Ingress 어노테이션·필드 | 이 모듈 |
