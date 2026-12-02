@@ -157,19 +157,6 @@ resource "aws_db_instance" "primary" {
 }
 
 # ---------------------------------------------------------------------------
-# 시크릿 항목: 값은 사람이 콘솔에서 입력, 클러스터 동기화는 ESO
-# ---------------------------------------------------------------------------
-resource "aws_secretsmanager_secret" "this" {
-  for_each = toset(var.secret_names)
-
-  name                    = each.value
-  description             = "VetCore DB credentials (${each.value}), value entered manually"
-  recovery_window_in_days = var.secret_recovery_window_days
-
-  tags = merge(local.tags, { Name = each.value })
-}
-
-# ---------------------------------------------------------------------------
 # 알람
 # ---------------------------------------------------------------------------
 resource "aws_cloudwatch_metric_alarm" "this" {

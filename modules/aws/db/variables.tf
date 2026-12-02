@@ -210,21 +210,6 @@ variable "monitoring_interval" {
 }
 
 # ---------------------------------------------------------------------------
-# 시크릿 항목 (값은 콘솔 입력, Terraform은 항목만 생성)
-# ---------------------------------------------------------------------------
-variable "secret_names" {
-  description = "Secrets Manager 항목 이름 목록. db/repl = DMS 복제 + 전환 후 최종 덤프 공용 계정 (db/dump 따로 두지 않음)"
-  type        = list(string)
-  default     = ["vetcore/prod/db/app", "vetcore/prod/db/exporter", "vetcore/prod/db/repl"]
-}
-
-variable "secret_recovery_window_days" {
-  description = "시크릿 삭제 대기 일수"
-  type        = number
-  default     = 7
-}
-
-# ---------------------------------------------------------------------------
 # 알람 (임계값은 부하 테스트 후 조정)
 # ---------------------------------------------------------------------------
 variable "enable_alarms" {

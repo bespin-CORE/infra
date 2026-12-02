@@ -38,11 +38,6 @@ output "master_user_secret_arn" {
   value       = try(aws_db_instance.primary.master_user_secret[0].secret_arn, null)
 }
 
-output "secret_arns" {
-  description = "시크릿 항목 ARN (이름 → ARN). ESO Pod Identity 권한 범위에 사용"
-  value       = { for k, s in aws_secretsmanager_secret.this : k => s.arn }
-}
-
 output "error_log_group_name" {
   description = "에러 로그 그룹 이름"
   value       = aws_cloudwatch_log_group.error.name

@@ -197,10 +197,6 @@ module "db" {
     { mgmt = module.vpc.mgmt_sg_id },
     var.enable_cluster_resources ? { eks = module.eks[0].cluster_security_group_id } : {},
   )
-
-  # 사람이 값을 넣는 시크릿(db/app 등)은 콘솔에서 직접 생성·관리 (Terraform 밖)
-  # (이 루트는 destroy·apply 를 자주 하므로, 여기 두면 7일 삭제 예약 때문에 다음 apply 가 실패함)
-  secret_names = []
 }
 
 # 로드맵 4단계 — ElastiCache for Valkey, 세션·캐시 (담당 ④)
