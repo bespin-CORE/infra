@@ -170,3 +170,35 @@ module "traffic" {
   enable_waf_bucket                = var.traffic_enable_waf_bucket
   enable_notice_bucket             = var.traffic_enable_notice_bucket
 }
+
+# 로드맵 4단계 — RDS MySQL 8.4 (담당 ④)
+module "db" {
+  source = "../../modules/aws/db"
+
+  project       = var.project
+  env           = var.env
+  cloud         = var.cloud
+  dr_role       = var.dr_role
+  team          = var.team
+  owner         = var.owner
+  cost_center   = var.cost_center
+  managed_by    = var.managed_by
+  tier          = "db"
+  lifecycle_tag = var.lifecycle_tag
+  part          = "data"
+
+  vpc_id        = module.vpc.vpc_id
+  db_subnet_ids = module.vpc.private_db_subnet_ids
+
+  # 3306 허용 출발지. 키는 규칙 이름이라 한 번 정하면 바꾸지 않음
+  #   mgmt: 관리 EC2 (스키마 적용·계정 생성·binlog 설정)
+  #   eks : EKS 클러스터 SG (앱 파드). Phase 2(enable_cluster_resources = true)에서만 추가
+  allowed_security_group_ids = merge(
+    { mgmt = module.vpc.mgmt_sg_id },
+    var.enable_cluster_resources ? { eks = module.eks[0].cluster_security_group_id } : {},
+  )
+
+  # 사람이 값을 넣는 시크릿(db/app 등)은 bootstrap/aws 에서 관리
+  # (이 루트는 destroy·apply 를 자주 하므로, 여기 두면 7일 삭제 예약 때문에 다음 apply 가 실패함)
+  secret_names = []
+}

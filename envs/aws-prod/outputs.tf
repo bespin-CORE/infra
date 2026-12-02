@@ -133,3 +133,21 @@ output "traffic_notice_bucket_arn" {
   description = "us-east-1 503 정적 공지 페이지 S3 버킷 ARN"
   value       = module.traffic.notice_bucket_arn
 }
+
+output "db_address" {
+  description = "gitops: MYSQL_URL 호스트 (jdbc:mysql://<address>:3306/vetcore)"
+  value       = module.db.address
+}
+
+output "db_port" {
+  value = module.db.port
+}
+
+output "db_security_group_id" {
+  value = module.db.security_group_id
+}
+
+output "db_master_user_secret_arn" {
+  description = "RDS 가 관리하는 마스터 암호 시크릿 (rds!db-…, 7일 자동 교체)"
+  value       = module.db.master_user_secret_arn
+}
