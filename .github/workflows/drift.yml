@@ -95,11 +95,14 @@ jobs:
             envs/gcp-prod) cloud=gcp; area=gcp-prod ;;
             *) echo "Unsupported root: $root"; exit 1 ;;
           esac
+          # [2단 tfvars] 공통(common.tfvars) + 루트 전용(terraform.tfvars) 모두 원격 state 버킷에서 임시 수신
+          # - trap EXIT: 중간 실패 여부와 무관하게 임시 tfvars 즉시 삭제
+          trap 'rm -f "${root}/common.tfvars" "${root}/terraform.tfvars"' EXIT
           if [ "$cloud" = "aws" ]; then
-            aws s3 cp "s3://${AWS_STATE_BUCKET}/tfvars/aws-common.tfvars" "${root}/aws-common.tfvars" --quiet
+            aws s3 cp "s3://${AWS_STATE_BUCKET}/tfvars/common.tfvars" "${root}/common.tfvars" --quiet
             aws s3 cp "s3://${AWS_STATE_BUCKET}/tfvars/${area}/terraform.tfvars" "${root}/terraform.tfvars" --quiet
           else
-            gcloud storage cp "gs://${GCP_STATE_BUCKET}/tfvars/gcp-common.tfvars" "${root}/gcp-common.tfvars" --quiet
+            gcloud storage cp "gs://${GCP_STATE_BUCKET}/tfvars/common.tfvars" "${root}/common.tfvars" --quiet
             gcloud storage cp "gs://${GCP_STATE_BUCKET}/tfvars/${area}/terraform.tfvars" "${root}/terraform.tfvars" --quiet
           fi
 
@@ -107,11 +110,11 @@ jobs:
           terraform -chdir="${root}" init -input=false -backend-config="bucket=${state_bucket}" >/dev/null
           set +e
           terraform -chdir="${root}" plan -lock=false -detailed-exitcode -input=false -no-color \
-            -var-file=../../tfvars/common.tfvars -var-file="${cloud}-common.tfvars" -var-file=terraform.tfvars >/dev/null 2>&1
+            -var-file=common.tfvars -var-file=terraform.tfvars >/dev/null 2>&1
           rc=$?
           set -e
 
-          rm -f "${root}/${cloud}-common.tfvars" "${root}/terraform.tfvars"
+          rm -f "${root}/common.tfvars" "${root}/terraform.tfvars"
           echo "exit_code=${rc}" >> "$GITHUB_OUTPUT"
           echo "Drift check exit code for ${root} (${{ inputs.timing }}): ${rc}"
 
