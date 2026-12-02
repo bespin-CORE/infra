@@ -1,0 +1,235 @@
+# =============================================================================
+# modules/aws/edge/cloudfront.tf — CloudFront (사용자 → CloudFront → VPC origin → 내부 ALB → web 파드)
+#
+# 순서
+#   1차 apply (create_cloudfront = false): 공지 페이지 OAC·파일 업로드 (main.tf 의 ACM·ALB SG 와 함께)
+#   gitops Ingress 배포 → LBC 가 내부 ALB(names.alb) 생성
+#   2차 apply (create_cloudfront = true) : VPC origin, 배포, ALB SG 인바운드, 공지 버킷 정책, Alias 레코드
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# 503 공지 페이지 (modules/aws/traffic 의 notice 버킷 재사용)
+#   ALB 가 5xx 를 주면 CloudFront 가 /notice/index.html 로 응답
+# -----------------------------------------------------------------------------
+# 공지 페이지 파일 (팀 디자인, CSS·아이콘 인라인). 파일을 고치면 etag 가 바뀌어 다시 올라감
+# S3 객체 태그는 최대 10개라 11개 공통 태그를 붙이면 apply 가 실패함 → provider default_tags(9개)만 적용
+# tflint-ignore: aws_resource_missing_tags
+resource "aws_s3_object" "notice_index" {
+  count    = local.has_notice ? 1 : 0
+  provider = aws.us_east_1
+
+  bucket        = var.notice_bucket_name
+  key           = local.notice_object_key
+  source        = "${path.module}/notice/index.html"
+  etag          = filemd5("${path.module}/notice/index.html")
+  content_type  = "text/html; charset=utf-8"
+  cache_control = "no-cache"
+}
+
+resource "aws_cloudfront_origin_access_control" "notice" {
+  count = local.has_notice ? 1 : 0
+
+  name                              = "oac-${var.notice_bucket_name}"
+  description                       = "CloudFront -> 503 notice S3"
+  origin_access_control_origin_type = "s3"
+  signing_behavior                  = "always"
+  signing_protocol                  = "sigv4"
+}
+
+# 배포 ARN 이 필요해서 CloudFront 와 함께 만듦 (traffic 모듈 README: "OAC 읽기 정책은 CloudFront 구성 시 추가")
+resource "aws_s3_bucket_policy" "notice" {
+  count    = var.create_cloudfront && local.has_notice ? 1 : 0
+  provider = aws.us_east_1
+
+  bucket = var.notice_bucket_name
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid       = "AllowCloudFrontOACRead"
+        Effect    = "Allow"
+        Principal = { Service = "cloudfront.amazonaws.com" }
+        Action    = "s3:GetObject"
+        Resource  = "${var.notice_bucket_arn}/*"
+        Condition = { StringEquals = { "AWS:SourceArn" = aws_cloudfront_distribution.main[0].arn } }
+      },
+      {
+        Sid       = "DenyInsecureTransport"
+        Effect    = "Deny"
+        Principal = "*"
+        Action    = "s3:*"
+        Resource  = [var.notice_bucket_arn, "${var.notice_bucket_arn}/*"]
+        Condition = { Bool = { "aws:SecureTransport" = "false" } }
+      },
+    ]
+  })
+}
+
+# -----------------------------------------------------------------------------
+# VPC origin → 내부 ALB (create_cloudfront = true)
+# -----------------------------------------------------------------------------
+# gitops Ingress(alb.ingress.kubernetes.io/load-balancer-name)로 LBC 가 만든 내부 ALB
+data "aws_lb" "web" {
+  count = var.create_cloudfront ? 1 : 0
+  name  = local.names["alb"]
+}
+
+# CloudFront → ALB 443 (ALB 리스너에 서울 ACM 인증서. gitops Ingress listen-ports 가 HTTPS 443 만)
+resource "aws_cloudfront_vpc_origin" "alb" {
+  count = var.create_cloudfront ? 1 : 0
+
+  vpc_origin_endpoint_config {
+    name                   = local.names["cf_vpc_origin"]
+    arn                    = data.aws_lb.web[0].arn
+    http_port              = 80
+    https_port             = 443
+    origin_protocol_policy = "https-only"
+
+    origin_ssl_protocols {
+      items    = ["TLSv1.2"]
+      quantity = 1
+    }
+  }
+
+  tags = merge(local.tags, { Name = local.names["cf_vpc_origin"] })
+}
+
+# VPC origin 을 처음 만들면 AWS 가 VPC 에 관리형 SG 를 자동 생성 → ALB SG 인바운드에 허용
+data "aws_security_group" "cf_vpc_origin" {
+  count = var.create_cloudfront ? 1 : 0
+
+  vpc_id = var.vpc_id
+  name   = "CloudFront-VPCOrigins-Service-SG"
+
+  depends_on = [aws_cloudfront_vpc_origin.alb]
+}
+
+resource "aws_vpc_security_group_ingress_rule" "alb_from_cf" {
+  count = var.create_cloudfront ? 1 : 0
+
+  security_group_id            = aws_security_group.alb.id
+  referenced_security_group_id = data.aws_security_group.cf_vpc_origin[0].id
+  ip_protocol                  = "tcp"
+  from_port                    = 443
+  to_port                      = 443
+  description                  = "CloudFront VPC origin https"
+
+  tags = merge(local.tags, { Name = "${local.names["alb_sg"]}-ingress-cf" })
+}
+
+# -----------------------------------------------------------------------------
+# CloudFront 배포
+# -----------------------------------------------------------------------------
+resource "aws_cloudfront_distribution" "main" {
+  count = var.create_cloudfront ? 1 : 0
+
+  comment             = local.names["cloudfront"]
+  aliases             = local.cf_aliases
+  enabled             = true
+  http_version        = "http2"
+  is_ipv6_enabled     = true
+  price_class         = "PriceClass_All"
+  retain_on_delete    = false
+  wait_for_deployment = true
+
+  tags = merge(local.tags, { Name = local.names["cloudfront"] })
+
+  # ALB 5xx → 503 공지 페이지
+  dynamic "custom_error_response" {
+    for_each = local.has_notice ? local.notice_response_codes : []
+    content {
+      error_code            = custom_error_response.value
+      response_code         = 503
+      response_page_path    = "/${local.notice_object_key}"
+      error_caching_min_ttl = 10
+    }
+  }
+
+  default_cache_behavior {
+    target_origin_id = local.cf_origin_alb
+    allowed_methods  = ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"]
+    cached_methods   = ["GET", "HEAD"]
+    cache_policy_id  = "4135ea2d-6df8-44a3-9df3-4b5a84be39ad" # 관리형 CachingDisabled
+    # 관리형 AllViewer: Host 헤더(bespin-core.cloud 등)를 ALB 로 전달
+    # → CloudFront 가 ALB 인증서를 Host 기준으로 검증 (ALB DNS 이름은 인증서에 없어서 HostHeader 를 빼면 502)
+    origin_request_policy_id = "216adef6-5c7f-47e4-b989-5492eafa07d3"
+    compress                 = true
+    viewer_protocol_policy   = "redirect-to-https"
+  }
+
+  dynamic "ordered_cache_behavior" {
+    for_each = local.has_notice ? [1] : []
+    content {
+      path_pattern           = "/notice/*"
+      target_origin_id       = local.cf_origin_notice
+      allowed_methods        = ["GET", "HEAD"]
+      cached_methods         = ["GET", "HEAD"]
+      cache_policy_id        = "658327ea-f89d-4fab-a63d-7e88639e58f6" # 관리형 CachingOptimized
+      compress               = true
+      viewer_protocol_policy = "redirect-to-https"
+    }
+  }
+
+  origin {
+    origin_id           = local.cf_origin_alb
+    domain_name         = data.aws_lb.web[0].dns_name
+    connection_attempts = 3
+    connection_timeout  = 10
+
+    vpc_origin_config {
+      vpc_origin_id            = aws_cloudfront_vpc_origin.alb[0].id
+      origin_keepalive_timeout = 5
+      origin_read_timeout      = 30
+    }
+  }
+
+  dynamic "origin" {
+    for_each = local.has_notice ? [1] : []
+    content {
+      origin_id                = local.cf_origin_notice
+      domain_name              = local.notice_bucket_domain
+      origin_access_control_id = aws_cloudfront_origin_access_control.notice[0].id
+      connection_attempts      = 3
+      connection_timeout       = 10
+    }
+  }
+
+  restrictions {
+    geo_restriction {
+      restriction_type = "none"
+      locations        = []
+    }
+  }
+
+  viewer_certificate {
+    acm_certificate_arn      = aws_acm_certificate_validation.cf.certificate_arn # 검증 완료 후 연결
+    ssl_support_method       = "sni-only"
+    minimum_protocol_version = "TLSv1.2_2021"
+  }
+}
+
+# 도메인 → CloudFront (apex + cf_san_prefixes, A·AAAA)
+# - allow_overwrite = false: 같은 이름 레코드가 이미 있으면(예: 다른 모듈의 DR 페일오버 레코드) 덮어쓰지 않고 실패
+#   (덮어쓴 뒤 create_cloudfront=false 로 끄면 원래 값이 복구되지 않음)
+# - create_cloudfront=false 는 롤백이 아니라 철거: 이 레코드가 지워져 도메인이 응답하지 않음
+resource "aws_route53_record" "cf_alias" {
+  for_each = var.create_cloudfront ? local.cf_alias_records : {}
+
+  zone_id         = data.aws_route53_zone.main.zone_id
+  name            = each.value.name
+  type            = each.value.type
+  allow_overwrite = false
+
+  alias {
+    name                   = aws_cloudfront_distribution.main[0].domain_name
+    zone_id                = aws_cloudfront_distribution.main[0].hosted_zone_id
+    evaluate_target_health = false
+  }
+
+  # 도메인을 CloudFront 로 돌리기 전에 CloudFront → ALB 443 허용과 공지 버킷 읽기 정책이 먼저 끝나야 함
+  # (배포만 기다리면 SG 규칙이 늦거나 실패했을 때 사이트가 502·403 상태로 공개됨)
+  depends_on = [
+    aws_vpc_security_group_ingress_rule.alb_from_cf,
+    aws_s3_bucket_policy.notice,
+  ]
+}

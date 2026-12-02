@@ -289,3 +289,18 @@ variable "traffic_enable_notice_bucket" {
   type        = bool
   default     = true
 }
+
+# -----------------------------------------------------------------------------
+# modules/aws/edge — ACM·ALB SG·CloudFront (edge_ 접두사)
+# -----------------------------------------------------------------------------
+variable "edge_domain_name" {
+  description = "Route 53 호스팅 영역 도메인 (콘솔로 만든 영역을 조회만 함)"
+  type        = string
+  default     = "bespin-core.cloud"
+}
+
+variable "edge_create_cloudfront" {
+  description = "CloudFront 2단계 스위치. gitops Ingress 로 내부 ALB(pri-web-alb)가 생긴 뒤 true"
+  type        = bool
+  default     = false
+}

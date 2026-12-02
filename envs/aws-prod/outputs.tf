@@ -169,3 +169,31 @@ output "cache_secret_arn" {
   description = "vetcore/prod/redis (VALKEY_HOST, VALKEY_PORT, VALKEY_PASSWORD). ESO 동기화 대상"
   value       = module.cache.secret_arn
 }
+
+# -----------------------------------------------------------------------------
+# modules/aws/edge — 인증서·ALB SG·CloudFront
+# -----------------------------------------------------------------------------
+output "edge_acm_alb_certificate_arn" {
+  description = "ALB 인증서 ARN (서울). LBC 가 Ingress tls.hosts 로 자동 탐색"
+  value       = module.edge.acm_alb_certificate_arn
+}
+
+output "edge_acm_cf_certificate_arn" {
+  description = "CloudFront 인증서 ARN (us-east-1)"
+  value       = module.edge.acm_cf_certificate_arn
+}
+
+output "edge_alb_security_group_name" {
+  description = "gitops Ingress alb.ingress.kubernetes.io/security-groups 값"
+  value       = module.edge.alb_security_group_name
+}
+
+output "edge_cloudfront_distribution_id" {
+  description = "CloudFront 배포 ID (edge_create_cloudfront = false 면 null)"
+  value       = module.edge.cloudfront_distribution_id
+}
+
+output "edge_cloudfront_domain_name" {
+  description = "CloudFront 기본 도메인"
+  value       = module.edge.cloudfront_domain_name
+}

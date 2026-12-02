@@ -12,14 +12,13 @@ AWS 주 사이트(`dr_role = primary`) 인프라를 관리하는 Terraform 루�
 | `backend.tf` | S3 partial backend. `bucket`은 `init -backend-config`로 주입, `use_lockfile`로 잠금, `encrypt = true`로 S3 기본 암호화(SSE-S3, AES256, 무료) 적용 (CMK 미사용) |
 | `common_variables.tf` | 필수 태그 11개 값을 담은 공통 변수. 루트·Child Module 전체가 바이트 단위로 같은 파일 (`make check-common-vars`로 검사) |
 | `.terraform.lock.hcl` | provider 버전·해시 고정 (로컬·CI 동일 버전 보장) |
-| `main.tf` | `module "naming"`, `module "vpc"`, `module "iam"`, `module "db"`, `module "cache"` 호출. `module "eks"`·`module "pod_identity"`는 `enable_cluster_resources = true`(Phase 2)일 때만 생성 (`count`) |
+| `main.tf` | `module "naming"`, `module "vpc"`, `module "iam"`, `module "traffic"`, `module "db"`, `module "cache"`, `module "edge"` 호출. `module "eks"`·`module "pod_identity"`는 `enable_cluster_resources = true`(Phase 2)일 때만 생성 (`count`). edge 의 CloudFront 는 `edge_create_cloudfront = true`(ALB 생성 후)일 때만 생성 |
 | `guards.tf` | 실수 방지 가드 2개 (`phase_down_guard`, `nat_off_guard`). 아래 "가드" 참고 |
 | `variables.tf` | `aws_region`, 모듈별 입력(`<모듈명>_*`, 예: `vpc_enable_nat`) |
 | `outputs.tf` | 모듈 출력을 `<모듈명>_<출력명>`으로 다시 내보냄 (예: `vpc_vpc_id`) |
 
-`us_east_1` 별칭 provider는 아직 쓰는 리소스가 없지만 유지합니다.
-CloudFront용 ACM 인증서, Route 53 헬스체크 지표처럼 us-east-1에서만 다루는 글로벌 리소스를
-`modules/aws/edge`·`modules/aws/traffic` 단계에서 바로 넘겨 쓰기 위함입니다.
+`us_east_1` 별칭 provider는 us-east-1에서만 다루는 글로벌 리소스용입니다.
+`modules/aws/traffic`(WAF 로그·503 공지 버킷)과 `modules/aws/edge`(CloudFront용 ACM)가 `providers`로 넘겨받아 씁니다.
 
 ## 로컬 검증
 
