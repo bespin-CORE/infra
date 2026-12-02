@@ -63,7 +63,16 @@ data "aws_sqs_queues" "karpenter" {
   queue_name_prefix = module.naming.names.karpenter_sqs
 }
 
+# 클러스터가 있을 때만 상세 조회 (없는 이름을 조회하면 에러이므로 count 로 분기)
+data "aws_eks_cluster" "existing" {
+  count = contains(data.aws_eks_clusters.existing.names, module.naming.names.eks_cluster) ? 1 : 0
+  name  = module.naming.names.eks_cluster
+}
+
 locals {
+  # 실제 클러스터의 삭제 보호 상태 (클러스터가 없거나 값이 없으면 false)
+  cluster_deletion_protected = coalesce(one(data.aws_eks_cluster.existing[*].deletion_protection), false)
+
   # Phase 2 리소스 중 실제 AWS 에 남아 있는 것 (에러 메시지용)
   phase2_leftovers = concat(
     contains(data.aws_eks_clusters.existing.names, module.naming.names.eks_cluster) ? ["EKS 클러스터"] : [],
@@ -83,6 +92,14 @@ resource "terraform_data" "phase_down_guard" {
         || length(local.phase2_leftovers) == 0
       )
       error_message = "Phase 2 리소스(${join(", ", local.phase2_leftovers)})가 남아 있는데 enable_cluster_resources=false 입니다. 이대로 apply 하면 EKS·Pod Identity 리소스가 모두 삭제됩니다. PHASE=2(-var=enable_cluster_resources=true)로 실행하세요. 정말 내릴 때만 eks_allow_cluster_destroy=true 를 같이 지정하세요."
+    }
+
+    # 내리기를 허용했어도 실제 클러스터 삭제 보호가 켜져 있으면 막음
+    # - Terraform 은 Access Entry·Pod Identity 연결을 먼저 지우고 마지막에 클러스터를 지우는데,
+    #   삭제 보호로 클러스터 삭제가 거부되면 "클러스터는 살아 있고 관리자 접속·컨트롤러 권한만 사라진" 상태가 됨
+    precondition {
+      condition     = var.enable_cluster_resources || !var.eks_allow_cluster_destroy || !local.cluster_deletion_protected
+      error_message = "클러스터 ${module.naming.names.eks_cluster} 의 삭제 보호가 아직 켜져 있습니다. 이대로 내리면 Access Entry·Pod Identity 연결만 지워지고 클러스터는 남습니다. 먼저 PHASE=2 + eks_deletion_protection=false 로 apply 한 뒤 다시 내리세요."
     }
   }
 }

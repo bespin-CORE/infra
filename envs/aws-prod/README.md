@@ -41,7 +41,7 @@ make plan-aws          # 읽기 전용 plan, tfvars는 state 버킷에서 받아
 
 | 가드 | 막는 상황 | 풀기 |
 | --- | --- | --- |
-| `phase_down_guard` | EKS 클러스터가 있는데 `enable_cluster_resources=false`(PHASE=1, 기본값)로 plan → EKS·Pod Identity 전체 삭제 plan | `PHASE=2`로 실행. 정말 내릴 때만 `eks_allow_cluster_destroy=true` |
+| `phase_down_guard` | EKS 클러스터·로그 그룹·Karpenter SQS가 남아 있는데 `enable_cluster_resources=false`(PHASE=1)로 plan → EKS·Pod Identity 전체 삭제 plan. 내리기를 허용해도 클러스터 삭제 보호가 켜져 있으면 막음 (부분 삭제 방지) | `PHASE=2`로 실행. 정말 내릴 때만: ① `PHASE=2` + `eks_deletion_protection=false` apply → ② `enable_cluster_resources=false` + `eks_allow_cluster_destroy=true` |
 | `nat_off_guard` | 클러스터 노드(ng-system + Karpenter)가 떠 있는데 `vpc_enable_nat=false` | 아래 순서대로 노드를 먼저 0대로 |
 
 ## NAT 끄기·켜기 순서
