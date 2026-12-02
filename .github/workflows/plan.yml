@@ -17,7 +17,6 @@ on:
       - ".tflint.hcl"
       - ".terraform-version"
       - "Makefile"
-      - "tfvars/**"
       - "scripts/**" # envs/aws-prod 가 file() 로 읽는 스크립트 (관리 EC2 user_data)
 
 # [권한] 최소 권한 원칙
@@ -97,8 +96,7 @@ jobs:
     runs-on: ubuntu-latest
     # [인수인계] 모든 watch 에 ^\.terraform-version$ 포함: Terraform 버전만 바꾼 PR 도 4개 루트 plan 으로 검증하기 위함
     # [매트릭스] 4개 루트를 병렬 실행, watch 정규식에 해당하는 파일이 바뀐 루트만 실제 plan
-    # - 모든 watch 에 ^tfvars/ 포함: tfvars/common.tfvars(Tier 1)는 4개 루트 모두 -var-file 로 읽으므로,
-    #   tfvars 만 바뀐 PR 에서도 영향받는 모든 루트의 plan 이 돌아야 변경 영향을 리뷰할 수 있음
+    # - 2단 tfvars(AGENTS.md A5): 실제 *.tfvars 는 모두 원격 state 버킷에만 보관하므로 watch 에 tfvars/ 미포함
     # - fail-fast: false → 한 루트가 실패해도 나머지 루트 결과는 끝까지 확인
     strategy:
       fail-fast: false
@@ -107,19 +105,19 @@ jobs:
           - root: bootstrap/aws
             cloud: aws
             tfvars_key: bootstrap-aws
-            watch: "^bootstrap/aws/|^modules/naming/|^tfvars/|^\\.terraform-version$"
+            watch: "^bootstrap/aws/|^modules/naming/|^\\.terraform-version$"
           - root: bootstrap/gcp
             cloud: gcp
             tfvars_key: bootstrap-gcp
-            watch: "^bootstrap/gcp/|^modules/naming/|^tfvars/|^\\.terraform-version$"
+            watch: "^bootstrap/gcp/|^modules/naming/|^\\.terraform-version$"
           - root: envs/aws-prod
             cloud: aws
             tfvars_key: aws-prod
-            watch: "^envs/aws-prod/|^modules/aws/|^scripts/|^modules/naming/|^tfvars/|^\\.terraform-version$"
+            watch: "^envs/aws-prod/|^modules/aws/|^scripts/|^modules/naming/|^\\.terraform-version$"
           - root: envs/gcp-prod
             cloud: gcp
             tfvars_key: gcp-prod
-            watch: "^envs/gcp-prod/|^modules/gcp/|^modules/naming/|^tfvars/|^\\.terraform-version$"
+            watch: "^envs/gcp-prod/|^modules/gcp/|^modules/naming/|^\\.terraform-version$"
     # 같은 PR·같은 루트에 새 커밋이 오면 이전 plan 취소 (최신 커밋 기준 결과만 유지)
     concurrency:
       group: plan-${{ matrix.tfvars_key }}-${{ github.event.pull_request.number }}
@@ -198,10 +196,10 @@ jobs:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
           service_account: ${{ vars.GCP_CI_PLAN_SA_EMAIL }}
 
-      # tfvars(Tier 2·3)를 state 버킷에서 받아 plan 실행
+      # [2단 tfvars] 공통(common.tfvars) + 루트 전용(terraform.tfvars) 모두 원격 state 버킷에서 임시 수신
       # - -lock=false: PR plan이 state 잠금을 잡아 다른 사람의 apply를 막지 않게 함
       # - plan 상세 로그는 버리고(>/dev/null) 실패 시 exit code만 출력 → 민감 값 노출 방지
-      # - tfvars·plan 파일은 사용 직후 삭제
+      # - trap EXIT: 중간 실패 여부와 무관하게 임시 tfvars·plan 파일 즉시 삭제
       - name: Fetch tfvars and run safe plan (-lock=false)
         if: steps.changed.outputs.run == 'true'
         env:
@@ -212,11 +210,12 @@ jobs:
           root="${{ matrix.root }}"
           cloud="${{ matrix.cloud }}"
           area="${{ matrix.tfvars_key }}"
+          trap 'rm -f "${root}/common.tfvars" "${root}/terraform.tfvars" "${root}/ci.tfplan" "${root}/ci.tfplan.json" plan.err' EXIT
           if [ "$cloud" = "aws" ]; then
-            aws s3 cp "s3://${AWS_STATE_BUCKET}/tfvars/aws-common.tfvars" "${root}/aws-common.tfvars" --quiet
+            aws s3 cp "s3://${AWS_STATE_BUCKET}/tfvars/common.tfvars" "${root}/common.tfvars" --quiet
             aws s3 cp "s3://${AWS_STATE_BUCKET}/tfvars/${area}/terraform.tfvars" "${root}/terraform.tfvars" --quiet
           else
-            gcloud storage cp "gs://${GCP_STATE_BUCKET}/tfvars/gcp-common.tfvars" "${root}/gcp-common.tfvars" --quiet
+            gcloud storage cp "gs://${GCP_STATE_BUCKET}/tfvars/common.tfvars" "${root}/common.tfvars" --quiet
             gcloud storage cp "gs://${GCP_STATE_BUCKET}/tfvars/${area}/terraform.tfvars" "${root}/terraform.tfvars" --quiet
           fi
 
@@ -224,11 +223,11 @@ jobs:
           terraform -chdir="${root}" init -input=false -backend-config="bucket=${state_bucket}" >/dev/null
           set +e
           terraform -chdir="${root}" plan -lock=false -input=false -no-color \
-            -var-file=../../tfvars/common.tfvars -var-file="${cloud}-common.tfvars" -var-file=terraform.tfvars \
+            -var-file=common.tfvars -var-file=terraform.tfvars \
             -out=ci.tfplan >/dev/null 2>plan.err
           rc=$?
           set -e
-          rm -f "${root}/${cloud}-common.tfvars" "${root}/terraform.tfvars" plan.err
+          rm -f "${root}/common.tfvars" "${root}/terraform.tfvars" plan.err
 
           if [ "$rc" -ne 0 ]; then
             echo "Plan failed for ${root} (exit code ${rc}). Detailed logs are masked for public repo safety."

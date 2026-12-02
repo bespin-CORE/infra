@@ -11,7 +11,7 @@ SHELL := /usr/bin/env bash
 .DEFAULT_GOAL := help
 
 # tfstate/tfvars 보관 버킷 (?= 이므로 환경변수·명령행으로 덮어쓰기 가능)
-AWS_STATE_BUCKET ?= vetcore-aws-prod-sec-cmn-s3-tfstate
+AWS_STATE_BUCKET ?= vetcore-aws-prod-sec-cmn-s3-tfstate-kdt5aws2
 GCP_STATE_BUCKET ?= vetcore-gcp-prod-sec-cmn-gcs-tfstate
 
 # 4 roots: bootstrap (per cloud) + one env root per cloud calling modules/<cloud>/*
@@ -127,13 +127,12 @@ check: fmt-check check-common-vars validate tflint
 clean:
 	find . -type d -name .terraform -prune -exec rm -rf {} +
 
-# tfvars 3-tier layout:
-#   Tier 1 (repo, public): tfvars/common.tfvars
-#   Tier 2 (state bucket): tfvars/<cloud>-common.tfvars      -> $(DIR)/<cloud>-common.tfvars
-#   Tier 3 (state bucket): tfvars/<root-name>/terraform.tfvars -> $(DIR)/terraform.tfvars
-# (root-name: bootstrap-aws, bootstrap-gcp, aws-prod, gcp-prod)
+# [2단 tfvars 구조 — AGENTS.md A5 기준]
+#   1단 (state 버킷): tfvars/common.tfvars                     -> $(DIR)/common.tfvars
+#   2단 (state 버킷): tfvars/<root-name>/terraform.tfvars      -> $(DIR)/terraform.tfvars
+#   (레포에는 실제 *.tfvars 를 0개 유지, root-name: bootstrap-aws, bootstrap-gcp, aws-prod, gcp-prod)
 # plan: 범용 읽기 전용 plan. 사용: make plan DIR=<루트> [OUT=파일] [EXTRA=추가옵션]
-# - 버킷에서 tfvars 2개(Tier 2·3)를 받아옴 (SKIP_FETCH=1이면 다운로드 생략, 로컬 파일 사용)
+# - 버킷에서 tfvars 2개(1·2단)를 받아옴 (SKIP_FETCH=1이면 다운로드 생략, 로컬 파일 사용)
 # - 받아온 tfvars는 종료 시(정상/오류 모두) trap으로 자동 삭제 (SKIP_FETCH=1 시 로컬 파일 보존)
 # - -lock=false: state 잠금을 잡지 않아 다른 작업을 막지 않음
 # - OUT 지정 시 plan 결과를 파일로 저장 (apply는 수동)
@@ -146,23 +145,22 @@ plan:
 		envs/gcp-prod) cloud=gcp; key=gcp-prod ;; \
 		*) echo "Usage: make plan DIR=<bootstrap/aws|bootstrap/gcp|envs/aws-prod|envs/gcp-prod> [OUT=plan.tfplan] [EXTRA=...]"; exit 1 ;; \
 	esac; \
-	test -f tfvars/common.tfvars || (echo "ERROR: tfvars/common.tfvars missing"; exit 1); \
 	if [ "$${SKIP_FETCH:-0}" != "1" ]; then \
-		trap 'rm -f "$(DIR)/'"$$cloud"'-common.tfvars" "$(DIR)/terraform.tfvars"' EXIT; \
+		trap 'rm -f "$(DIR)/common.tfvars" "$(DIR)/terraform.tfvars"' EXIT; \
 		if [ "$$cloud" = "aws" ]; then \
-			aws s3 cp "s3://$(AWS_STATE_BUCKET)/tfvars/aws-common.tfvars" "$(DIR)/aws-common.tfvars"; \
+			aws s3 cp "s3://$(AWS_STATE_BUCKET)/tfvars/common.tfvars" "$(DIR)/common.tfvars"; \
 			aws s3 cp "s3://$(AWS_STATE_BUCKET)/tfvars/$$key/terraform.tfvars" "$(DIR)/terraform.tfvars"; \
 		else \
-			gcloud storage cp "gs://$(GCP_STATE_BUCKET)/tfvars/gcp-common.tfvars" "$(DIR)/gcp-common.tfvars"; \
+			gcloud storage cp "gs://$(GCP_STATE_BUCKET)/tfvars/common.tfvars" "$(DIR)/common.tfvars"; \
 			gcloud storage cp "gs://$(GCP_STATE_BUCKET)/tfvars/$$key/terraform.tfvars" "$(DIR)/terraform.tfvars"; \
 		fi; \
 	fi; \
-	test -f "$(DIR)/$$cloud-common.tfvars" || (echo "ERROR: $(DIR)/$$cloud-common.tfvars missing"; exit 1); \
+	test -f "$(DIR)/common.tfvars" || (echo "ERROR: $(DIR)/common.tfvars missing"; exit 1); \
 	test -f "$(DIR)/terraform.tfvars" || (echo "ERROR: $(DIR)/terraform.tfvars missing"; exit 1); \
 	out_flag=""; if [ -n "$(OUT)" ]; then out_flag="-out=$(OUT)"; fi; \
 	if [ "$$cloud" = "aws" ]; then bucket="$(AWS_STATE_BUCKET)"; else bucket="$(GCP_STATE_BUCKET)"; fi; \
 	terraform -chdir="$(DIR)" init -input=false -backend-config="bucket=$$bucket" >/dev/null; \
-	terraform -chdir="$(DIR)" plan -lock=false -var-file=../../tfvars/common.tfvars -var-file=$$cloud-common.tfvars -var-file=terraform.tfvars $(EXTRA) $$out_flag
+	terraform -chdir="$(DIR)" plan -lock=false -var-file=common.tfvars -var-file=terraform.tfvars $(EXTRA) $$out_flag
 
 # plan-bootstrap-aws: bootstrap/aws 루트 plan
 plan-bootstrap-aws:
