@@ -44,11 +44,33 @@ resource "terraform_data" "nat_off_guard" {
 # 2) Phase 내림 가드
 # enable_cluster_resources 기본값은 false 라서, 클러스터가 있는 상태에서 PHASE=2 를 빠뜨리고
 # plan/apply 하면 module.eks·module.pod_identity 전체(64개 중 50개)가 삭제 대상이 됩니다.
-# 클러스터가 실제로 있으면 이 plan 을 실패시키고, 정말 내릴 때만 eks_allow_cluster_destroy=true 로 허용합니다.
+# 클러스터·로그 그룹·Karpenter SQS 중 하나라도 실제로 있으면 이 plan 을 실패시키고,
+# 정말 내릴 때만 eks_allow_cluster_destroy=true 로 허용합니다.
+# - 클러스터만 보면, 콘솔에서 클러스터를 먼저 지운 경우 가드를 통과해 state 에 남은
+#   로그 그룹·SQS 가 삭제 대상이 되므로 클러스터보다 오래 남는 리소스도 함께 확인
 # -----------------------------------------------------------------------------
 
-# 이 계정·리전의 클러스터 이름 목록 (없으면 빈 목록, 에러 아님)
+# 아래 data 3개는 대상이 없으면 빈 목록을 돌려줌 (에러 아님 → Phase 1 에서도 안전)
 data "aws_eks_clusters" "existing" {}
+
+# modules/aws/eks 의 로그 그룹 2개: /aws/eks/<클러스터>/cluster, /aws/eks/<클러스터>/application
+data "aws_cloudwatch_log_groups" "eks" {
+  log_group_name_prefix = "/aws/eks/${module.naming.names.eks_cluster}/"
+}
+
+# modules/aws/eks 의 Karpenter 중단 처리 큐
+data "aws_sqs_queues" "karpenter" {
+  queue_name_prefix = module.naming.names.karpenter_sqs
+}
+
+locals {
+  # Phase 2 리소스 중 실제 AWS 에 남아 있는 것 (에러 메시지용)
+  phase2_leftovers = concat(
+    contains(data.aws_eks_clusters.existing.names, module.naming.names.eks_cluster) ? ["EKS 클러스터"] : [],
+    length(data.aws_cloudwatch_log_groups.eks.log_group_names) > 0 ? ["로그 그룹 ${length(data.aws_cloudwatch_log_groups.eks.log_group_names)}개"] : [],
+    length(data.aws_sqs_queues.karpenter.queue_urls) > 0 ? ["Karpenter SQS"] : [],
+  )
+}
 
 resource "terraform_data" "phase_down_guard" {
   input = var.enable_cluster_resources
@@ -58,9 +80,9 @@ resource "terraform_data" "phase_down_guard" {
       condition = (
         var.enable_cluster_resources
         || var.eks_allow_cluster_destroy
-        || !contains(data.aws_eks_clusters.existing.names, module.naming.names.eks_cluster)
+        || length(local.phase2_leftovers) == 0
       )
-      error_message = "클러스터 ${module.naming.names.eks_cluster} 가 있는데 enable_cluster_resources=false 입니다. 이대로 apply 하면 EKS·Pod Identity 리소스가 모두 삭제됩니다. PHASE=2(-var=enable_cluster_resources=true)로 실행하세요. 정말 내릴 때만 eks_allow_cluster_destroy=true 를 같이 지정하세요."
+      error_message = "Phase 2 리소스(${join(", ", local.phase2_leftovers)})가 남아 있는데 enable_cluster_resources=false 입니다. 이대로 apply 하면 EKS·Pod Identity 리소스가 모두 삭제됩니다. PHASE=2(-var=enable_cluster_resources=true)로 실행하세요. 정말 내릴 때만 eks_allow_cluster_destroy=true 를 같이 지정하세요."
     }
   }
 }
