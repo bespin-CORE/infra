@@ -36,6 +36,7 @@ variable "allowed_branch" {
 }
 
 # [수명주기 정책] 태그 이미지 보관 개수
+# - 정수만 허용: ECR 수명주기 countNumber 는 정수라서 1.5 같은 값은 apply 때 AWS 가 거부함 → plan 전에 막음
 # - 무엇: 태그가 붙은 이미지는 최신 N개만 남기고 오래된 것부터 만료
 # - 왜 20: main 머지마다 새 태그(커밋 SHA)가 쌓이므로, 롤백에 충분한 이력만 두고 저장 비용을 제한
 variable "keep_tagged_images" {
@@ -44,8 +45,8 @@ variable "keep_tagged_images" {
   default     = 20
 
   validation {
-    condition     = var.keep_tagged_images >= 1
-    error_message = "keep_tagged_images 는 1 이상이어야 합니다."
+    condition     = var.keep_tagged_images >= 1 && floor(var.keep_tagged_images) == var.keep_tagged_images
+    error_message = "keep_tagged_images 는 1 이상의 정수여야 합니다."
   }
 }
 
@@ -58,7 +59,7 @@ variable "untagged_expire_days" {
   default     = 7
 
   validation {
-    condition     = var.untagged_expire_days >= 1
-    error_message = "untagged_expire_days 는 1 이상이어야 합니다."
+    condition     = var.untagged_expire_days >= 1 && floor(var.untagged_expire_days) == var.untagged_expire_days
+    error_message = "untagged_expire_days 는 1 이상의 정수여야 합니다."
   }
 }
