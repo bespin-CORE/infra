@@ -19,6 +19,8 @@ HELM_VERSION="${HELM_VERSION:-v3.22.1}"
 K9S_VERSION="${K9S_VERSION:-v0.51.0}"
 KUSTOMIZE_VERSION="${KUSTOMIZE_VERSION:-v5.8.3}"
 KUBECONFORM_VERSION="${KUBECONFORM_VERSION:-v0.8.0}"
+ARGOCD_VERSION="${ARGOCD_VERSION:-v3.6.4}"
+ARGO_ROLLOUTS_VERSION="${ARGO_ROLLOUTS_VERSION:-v1.10.2}"
 
 INSTALL_MYSQL_CLIENT="${INSTALL_MYSQL_CLIENT:-true}"
 INSTALL_DOCKER="${INSTALL_DOCKER:-false}"
@@ -65,7 +67,7 @@ verify_sha256_file() {
 # 1. OS 기본 패키지 및 MySQL 8.4 클라이언트 (AL2023 dnf)
 #    참고: AL2023은 curl-minimal 기본 탑재이므로 curl 재설치를 피함
 # -----------------------------
-log "1/6 AL2023 필수 패키지 확인 및 설치"
+log "1/7 AL2023 필수 패키지 확인 및 설치"
 PKGS=(git jq tar gzip unzip shadow-utils)
 if [ "${INSTALL_DOCKER}" = "true" ]; then
   PKGS+=(docker)
@@ -75,9 +77,9 @@ ${SUDO} dnf install -y "${PKGS[@]}" >/dev/null
 
 if [ "${INSTALL_MYSQL_CLIENT}" = "true" ]; then
   if command -v mysql >/dev/null 2>&1 && mysql --version 2>/dev/null | grep -q "8\.4\." && command -v mysqldump >/dev/null 2>&1; then
-    log "1/6 MySQL 8.4 클라이언트(mysql, mysqldump) 이미 설치됨 (건너뜀)"
+    log "1/7 MySQL 8.4 클라이언트(mysql, mysqldump) 이미 설치됨 (건너뜀)"
   else
-    log "1/6 MySQL 8.4 공식 저장소 등록 및 클라이언트(mysql-community-client) 설치"
+    log "1/7 MySQL 8.4 공식 저장소 등록 및 클라이언트(mysql-community-client) 설치"
     # 기존 mariadb105가 설치되어 있으면 파일 충돌 방지를 위해 제거
     if rpm -q mariadb105 >/dev/null 2>&1; then
       ${SUDO} dnf remove -y mariadb105 >/dev/null
@@ -104,9 +106,9 @@ fi
 # 2. kubectl (v1.35.x)
 # -----------------------------
 if command -v kubectl >/dev/null 2>&1 && kubectl version --client 2>/dev/null | grep -q "${KUBECTL_VERSION}"; then
-  log "2/6 kubectl ${KUBECTL_VERSION} 이미 설치됨 (건너뜀)"
+  log "2/7 kubectl ${KUBECTL_VERSION} 이미 설치됨 (건너뜀)"
 else
-  log "2/6 kubectl ${KUBECTL_VERSION} 설치"
+  log "2/7 kubectl ${KUBECTL_VERSION} 설치"
   curl -fsSL "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${ARCH}/kubectl" -o "${TMP_DIR}/kubectl"
   curl -fsSL "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${ARCH}/kubectl.sha256" -o "${TMP_DIR}/kubectl.sha256"
   verify_sha256_file "$(cat "${TMP_DIR}/kubectl.sha256")" "${TMP_DIR}/kubectl"
@@ -117,9 +119,9 @@ fi
 # 3. Helm v3
 # -----------------------------
 if command -v helm >/dev/null 2>&1 && helm version --short 2>/dev/null | grep -q "${HELM_VERSION}"; then
-  log "3/6 helm ${HELM_VERSION} 이미 설치됨 (건너뜀)"
+  log "3/7 helm ${HELM_VERSION} 이미 설치됨 (건너뜀)"
 else
-  log "3/6 helm ${HELM_VERSION} 설치"
+  log "3/7 helm ${HELM_VERSION} 설치"
   HELM_TGZ="helm-${HELM_VERSION}-linux-${ARCH}.tar.gz"
   curl -fsSL "https://get.helm.sh/${HELM_TGZ}" -o "${TMP_DIR}/${HELM_TGZ}"
   curl -fsSL "https://get.helm.sh/${HELM_TGZ}.sha256sum" -o "${TMP_DIR}/helm.sha256sum"
@@ -132,9 +134,9 @@ fi
 # 4. K9s
 # -----------------------------
 if command -v k9s >/dev/null 2>&1 && k9s version 2>/dev/null | grep -q "${K9S_VERSION}"; then
-  log "4/6 k9s ${K9S_VERSION} 이미 설치됨 (건너뜀)"
+  log "4/7 k9s ${K9S_VERSION} 이미 설치됨 (건너뜀)"
 else
-  log "4/6 k9s ${K9S_VERSION} 설치"
+  log "4/7 k9s ${K9S_VERSION} 설치"
   K9S_TGZ="k9s_Linux_${ARCH}.tar.gz"
   curl -fsSL "https://github.com/derailed/k9s/releases/download/${K9S_VERSION}/${K9S_TGZ}" -o "${TMP_DIR}/${K9S_TGZ}"
   curl -fsSL "https://github.com/derailed/k9s/releases/download/${K9S_VERSION}/checksums.sha256" -o "${TMP_DIR}/k9s.sha256"
@@ -147,9 +149,9 @@ fi
 # 5. Kustomize & Kubeconform (GitOps 정적 검증용)
 # -----------------------------
 if command -v kustomize >/dev/null 2>&1 && kustomize version 2>/dev/null | grep -q "${KUSTOMIZE_VERSION}"; then
-  log "5/6 kustomize ${KUSTOMIZE_VERSION} 이미 설치됨 (건너뜀)"
+  log "5/7 kustomize ${KUSTOMIZE_VERSION} 이미 설치됨 (건너뜀)"
 else
-  log "5/6 kustomize ${KUSTOMIZE_VERSION} 설치"
+  log "5/7 kustomize ${KUSTOMIZE_VERSION} 설치"
   KUST_TGZ="kustomize_${KUSTOMIZE_VERSION}_linux_${ARCH}.tar.gz"
   curl -fsSL "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2F${KUSTOMIZE_VERSION}/${KUST_TGZ}" -o "${TMP_DIR}/${KUST_TGZ}"
   curl -fsSL "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2F${KUSTOMIZE_VERSION}/checksums.txt" -o "${TMP_DIR}/kustomize.sha256"
@@ -159,9 +161,9 @@ else
 fi
 
 if command -v kubeconform >/dev/null 2>&1 && kubeconform -v 2>/dev/null | grep -q "${KUBECONFORM_VERSION#v}"; then
-  log "5/6 kubeconform ${KUBECONFORM_VERSION} 이미 설치됨 (건너뜀)"
+  log "5/7 kubeconform ${KUBECONFORM_VERSION} 이미 설치됨 (건너뜀)"
 else
-  log "5/6 kubeconform ${KUBECONFORM_VERSION} 설치"
+  log "5/7 kubeconform ${KUBECONFORM_VERSION} 설치"
   KC_TGZ="kubeconform-linux-${ARCH}.tar.gz"
   curl -fsSL "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/${KC_TGZ}" -o "${TMP_DIR}/${KC_TGZ}"
   curl -fsSL "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/CHECKSUMS" -o "${TMP_DIR}/kubeconform.sha256"
@@ -171,9 +173,34 @@ else
 fi
 
 # -----------------------------
-# 6. 전역 PATH 및 안전 별칭 설정 (K9s --readonly 기본 강제)
+# 6. Argo CD CLI & kubectl-argo-rollouts 플러그인 (GitOps / Canary 제어용)
 # -----------------------------
-log "6/6 전역 셸 별칭(/etc/profile.d/vetcore-k8s.sh) 및 버전 확인"
+if command -v argocd >/dev/null 2>&1 && (argocd version --client --short 2>/dev/null || argocd version --client 2>/dev/null) | grep -q "${ARGOCD_VERSION#v}"; then
+  log "6/7 argocd CLI ${ARGOCD_VERSION} 이미 설치됨 (건너뜀)"
+else
+  log "6/7 argocd CLI ${ARGOCD_VERSION} 설치"
+  ARGOCD_BIN="argocd-linux-${ARCH}"
+  curl -fsSL "https://github.com/argoproj/argo-cd/releases/download/${ARGOCD_VERSION}/${ARGOCD_BIN}" -o "${TMP_DIR}/${ARGOCD_BIN}"
+  curl -fsSL "https://github.com/argoproj/argo-cd/releases/download/${ARGOCD_VERSION}/cli_checksums.txt" -o "${TMP_DIR}/argocd.sha256"
+  verify_sha256_file "$(grep " ${ARGOCD_BIN}$" "${TMP_DIR}/argocd.sha256" | awk '{print $1}')" "${TMP_DIR}/${ARGOCD_BIN}"
+  ${SUDO} install -m 0755 "${TMP_DIR}/${ARGOCD_BIN}" "${BIN_DIR}/argocd"
+fi
+
+if command -v kubectl-argo-rollouts >/dev/null 2>&1 && (kubectl-argo-rollouts version --short 2>/dev/null || kubectl-argo-rollouts version 2>/dev/null) | grep -q "${ARGO_ROLLOUTS_VERSION#v}"; then
+  log "6/7 kubectl-argo-rollouts ${ARGO_ROLLOUTS_VERSION} 이미 설치됨 (건너뜀)"
+else
+  log "6/7 kubectl-argo-rollouts ${ARGO_ROLLOUTS_VERSION} 설치"
+  ROLLOUTS_BIN="kubectl-argo-rollouts-linux-${ARCH}"
+  curl -fsSL "https://github.com/argoproj/argo-rollouts/releases/download/${ARGO_ROLLOUTS_VERSION}/${ROLLOUTS_BIN}" -o "${TMP_DIR}/${ROLLOUTS_BIN}"
+  curl -fsSL "https://github.com/argoproj/argo-rollouts/releases/download/${ARGO_ROLLOUTS_VERSION}/argo-rollouts-checksums.txt" -o "${TMP_DIR}/rollouts.sha256"
+  verify_sha256_file "$(grep " ${ROLLOUTS_BIN}$" "${TMP_DIR}/rollouts.sha256" | awk '{print $1}')" "${TMP_DIR}/${ROLLOUTS_BIN}"
+  ${SUDO} install -m 0755 "${TMP_DIR}/${ROLLOUTS_BIN}" "${BIN_DIR}/kubectl-argo-rollouts"
+fi
+
+# -----------------------------
+# 7. 전역 PATH 및 안전 별칭 설정 (K9s --readonly 기본 강제)
+# -----------------------------
+log "7/7 전역 셸 별칭(/etc/profile.d/vetcore-k8s.sh) 및 버전 확인"
 ${SUDO} tee /etc/profile.d/vetcore-k8s.sh >/dev/null <<'EOF'
 export PATH="/usr/local/bin:$PATH"
 alias k='kubectl'
@@ -200,3 +227,5 @@ echo "  helm        : $(helm version --short)"
 echo "  k9s         : $(k9s version 2>/dev/null | grep -i '^Version:' || k9s version | head -n 1)"
 echo "  kustomize   : $(kustomize version)"
 echo "  kubeconform : $(kubeconform -v)"
+echo "  argocd      : $(argocd version --client --short 2>/dev/null || argocd version --client | head -n 1)"
+echo "  rollouts    : $(kubectl argo rollouts version --short 2>/dev/null || kubectl argo rollouts version 2>/dev/null | head -n 1)"
