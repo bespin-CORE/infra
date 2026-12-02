@@ -12,7 +12,8 @@ AWS 주 사이트(`dr_role = primary`) 인프라를 관리하는 Terraform 루�
 | `backend.tf` | S3 partial backend. `bucket`은 `init -backend-config`로 주입, `use_lockfile`로 잠금, `encrypt = true`로 S3 기본 암호화(SSE-S3, AES256, 무료) 적용 (CMK 미사용) |
 | `common_variables.tf` | 필수 태그 11개 값을 담은 공통 변수. 루트·Child Module 전체가 바이트 단위로 같은 파일 (`make check-common-vars`로 검사) |
 | `.terraform.lock.hcl` | provider 버전·해시 고정 (로컬·CI 동일 버전 보장) |
-| `main.tf` | `module "naming"`, `module "vpc"` 호출 |
+| `main.tf` | `module "naming"`, `module "vpc"`, `module "iam"` 호출. `module "eks"`·`module "pod_identity"`는 `enable_cluster_resources = true`(Phase 2)일 때만 생성 (`count`) |
+| `guards.tf` | 실수 방지 가드 2개 (`phase_down_guard`, `nat_off_guard`). 아래 "가드" 참고 |
 | `variables.tf` | `aws_region`, 모듈별 입력(`<모듈명>_*`, 예: `vpc_enable_nat`) |
 | `outputs.tf` | 모듈 출력을 `<모듈명>_<출력명>`으로 다시 내보냄 (예: `vpc_vpc_id`) |
 
@@ -34,6 +35,28 @@ apply는 항상 사람이 직접 수동으로 실행합니다 (Makefile에 apply
 
 ```bash
 make plan-aws          # 읽기 전용 plan, tfvars는 state 버킷에서 받아 사용 후 삭제
+```
+
+## 가드 (`guards.tf`)
+
+| 가드 | 막는 상황 | 풀기 |
+| --- | --- | --- |
+| `phase_down_guard` | EKS 클러스터·로그 그룹·Karpenter SQS가 남아 있는데 `enable_cluster_resources=false`(PHASE=1)로 plan → EKS·Pod Identity 전체 삭제 plan. 내리기를 허용해도 클러스터 삭제 보호가 켜져 있으면 막음 (부분 삭제 방지) | `PHASE=2`로 실행. 정말 내릴 때만: ① `PHASE=2` + `eks_deletion_protection=false` apply → ② `enable_cluster_resources=false` + `eks_allow_cluster_destroy=true` |
+| `nat_off_guard` | 클러스터 노드(ng-system + Karpenter)가 떠 있는데 `vpc_enable_nat=false` | 아래 순서대로 노드를 먼저 0대로 |
+
+## NAT 끄기·켜기 순서
+
+노드는 private 서브넷에서 NAT로 AWS API·ECR에 나갑니다. NAT가 먼저 없어지면 Karpenter가 자기 노드를 지우지 못해 EC2가 남을 수 있습니다.
+
+```bash
+# 끌 때
+kubectl delete nodepool --all          # 1) Karpenter 앱 노드 정리
+kubectl get nodeclaims                 #    비어 있을 때까지 대기
+# 2) tfvars: eks_ng_system_enabled = false → terraform apply (ng-system 0대)
+kubectl get nodes                      # 3) No resources found 확인
+# 4) tfvars: vpc_enable_nat = false → terraform apply (-target 금지: 가드가 평가되지 않음)
+
+# 켤 때: vpc_enable_nat = true, eks_ng_system_enabled = true → terraform apply → NodePool 다시 적용
 ```
 
 ## 로드맵 (단계별 모듈 추가)
