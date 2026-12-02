@@ -37,7 +37,7 @@ variable "security_group_id" {
 }
 
 variable "security_group_description" {
-  description = "RDS 보안 그룹 설명. 기존 SG를 import할 때는 실제 설명과 같아야 함 (다르면 SG가 교체됨)"
+  description = "RDS 보안 그룹 설명. 바꾸면 SG가 교체됨"
   type        = string
   default     = "RDS MySQL 3306"
 }
@@ -106,7 +106,7 @@ variable "master_username" {
 }
 
 variable "manage_master_user_password" {
-  description = "마스터 암호를 Secrets Manager가 관리 (팀 규칙: true만 사용). 현재 RDS는 임시로 사용자 관리라 import 시점에만 false로 맞출 수 있음"
+  description = "마스터 암호를 Secrets Manager가 관리 (팀 규칙: true만 사용)"
   type        = bool
   default     = true
 }
@@ -127,7 +127,7 @@ variable "option_group_name" {
 # 파라미터 그룹
 # ---------------------------------------------------------------------------
 variable "parameter_group_description" {
-  description = "파라미터 그룹 설명. 바꾸면 파라미터 그룹이 교체되므로 기존 값 유지"
+  description = "파라미터 그룹 설명. 바꾸면 파라미터 그룹이 교체됨"
   type        = string
   default     = "VetCore RDS MySQL 8.4 - binlog for GCP DMS"
 }
@@ -172,6 +172,12 @@ variable "maintenance_window" {
 
 variable "apply_immediately" {
   description = "true면 변경을 즉시 적용 (Multi-AZ 클래스 변경 시 1~2분 끊김). 기본은 유지보수 시간대 적용"
+  type        = bool
+  default     = false
+}
+
+variable "deletion_protection" {
+  description = "RDS 삭제 보호. 프로젝트 환경은 destroy·apply 를 반복하므로 기본 false"
   type        = bool
   default     = false
 }

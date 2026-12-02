@@ -144,8 +144,8 @@ resource "aws_db_instance" "primary" {
   performance_insights_enabled    = var.performance_insights_enabled
   monitoring_interval             = var.monitoring_interval
 
-  # 프로젝트 환경이라 destroy·apply 를 반복하므로 삭제 보호 끔. 데이터는 최종 스냅샷으로 남김
-  deletion_protection       = false
+  # 프로젝트 환경이라 destroy·apply 를 반복하므로 기본은 삭제 보호 끔. 데이터는 최종 스냅샷으로 남김
+  deletion_protection       = var.deletion_protection
   skip_final_snapshot       = false
   final_snapshot_identifier = "${local.names.instance}-final-${random_id.final_snapshot.hex}"
   apply_immediately         = var.apply_immediately
