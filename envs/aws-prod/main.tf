@@ -261,3 +261,29 @@ module "edge" {
   notice_bucket_name = module.traffic.notice_bucket_name
   notice_bucket_arn  = module.traffic.notice_bucket_arn
 }
+
+# 컨테이너 이미지 레지스트리: ECR 2개(vetcore/web·vetcore/was) + 앱 레포 main 브랜치용 keyless(OIDC) push 역할
+# - Phase 1 에서도 항상 생성: 클러스터가 없어도 CI 가 이미지를 먼저 올려 둘 수 있게 하기 위함
+# - OIDC 공급자는 bootstrap/aws 가 만든 것을 모듈 안 data 소스로 조회 (remote_state 미사용)
+module "registry" {
+  source = "../../modules/aws/registry"
+
+  project       = var.project
+  env           = var.env
+  cloud         = var.cloud
+  dr_role       = var.dr_role
+  team          = var.team
+  owner         = var.owner
+  cost_center   = var.cost_center
+  managed_by    = var.managed_by
+  tier          = "cmn"
+  lifecycle_tag = var.lifecycle_tag
+  part          = "cicd"
+
+  github_oidc_provider_arn = var.registry_github_oidc_provider_arn
+  github_org               = var.registry_github_org
+  app_repo_name            = var.registry_app_repo_name
+  allowed_branch           = var.registry_allowed_branch
+  keep_tagged_images       = var.registry_keep_tagged_images
+  untagged_expire_days     = var.registry_untagged_expire_days
+}
