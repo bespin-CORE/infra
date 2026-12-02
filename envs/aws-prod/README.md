@@ -68,7 +68,7 @@ kubectl get nodes                      # 3) No resources found 확인
 | 1 | `modules/naming` | 완료. 리소스 0개 |
 | 2 | `modules/aws/vpc` → `modules/aws/vpn` | vpc 진행 중 (`modules/aws/vpc/README.md`), vpn은 GCP HA VPN 이후 |
 | 3 | `modules/aws/iam`, `modules/aws/registry` | CI 역할·ECR |
-| 4 | `modules/aws/db`, `modules/aws/cache` | RDS·ElastiCache. 사람이 값을 넣는 시크릿은 `bootstrap/aws/secrets.tf` (destroy·apply 반복 시 7일 삭제 예약 충돌 방지) |
+| 4 | `modules/aws/db`, `modules/aws/cache` | RDS·ElastiCache. 사람이 값을 넣는 시크릿(db/app·db/repl·mail)은 콘솔에서 직접 생성·관리 |
 | 5 | `modules/aws/pod-identity` | EKS 생성 후 연동 |
 | 6 | `modules/aws/edge`, `modules/aws/traffic` | CloudFront·ACM·Route 53 (`us_east_1` provider 사용) |
 
