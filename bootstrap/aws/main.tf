@@ -125,6 +125,40 @@ resource "aws_s3_bucket_policy" "tfstate" {
   policy = data.aws_iam_policy_document.tfstate_tls_only.json
 }
 
+# 수명주기: 현재 버전(terraform.tfstate)은 유지하고 이전 버전(.tflock·과거 state)과 삭제 마커만 정리
+resource "aws_s3_bucket_lifecycle_configuration" "tfstate" {
+  bucket                                 = aws_s3_bucket.tfstate.id
+  transition_default_minimum_object_size = "all_storage_classes_128K"
+
+  rule {
+    id     = "cleanup-noncurrent-and-incomplete-multipart"
+    status = "Enabled"
+
+    filter {}
+
+    noncurrent_version_expiration {
+      noncurrent_days = var.tfstate_noncurrent_retention_days
+    }
+
+    abort_incomplete_multipart_upload {
+      days_after_initiation = var.abort_incomplete_multipart_days
+    }
+  }
+
+  rule {
+    id     = "cleanup-expired-object-delete-markers"
+    status = "Enabled"
+
+    filter {}
+
+    expiration {
+      expired_object_delete_marker = true
+    }
+  }
+
+  depends_on = [aws_s3_bucket_versioning.tfstate]
+}
+
 # -----------------------------------------------------------------------------
 # ③ GitHub Actions OIDC 공급자
 # -----------------------------------------------------------------------------

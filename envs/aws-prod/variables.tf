@@ -233,3 +233,53 @@ variable "eks_eso_secret_prefixes" {
   type        = list(string)
   default     = ["vetcore/prod/*"]
 }
+
+# -----------------------------------------------------------------------------
+# modules/aws/traffic — S3 버킷 및 수명주기(Lifecycle)
+# -----------------------------------------------------------------------------
+variable "traffic_bucket_suffix" {
+  description = "S3 버킷 전역 고유 접미사 (modules/naming bucket_suffix 와 동일)"
+  type        = string
+  default     = "kdt5aws2"
+}
+
+variable "traffic_log_retention_days" {
+  description = "서울 통합 로그 버킷 Prefix별 보관 일수 (4회차 멘토링 사고 추적 기준)"
+  type        = map(number)
+  default = {
+    cloudtrail = 365
+    alb        = 180
+    vpc-flow   = 180
+    cloudfront = 180
+  }
+}
+
+variable "traffic_waf_log_retention_days" {
+  description = "us-east-1 CloudFront WAF 로그 버킷 보관 일수"
+  type        = number
+  default     = 180
+}
+
+variable "traffic_notice_noncurrent_retention_days" {
+  description = "us-east-1 503 정적 공지 페이지 버킷 이전 버전 보관 일수"
+  type        = number
+  default     = 30
+}
+
+variable "traffic_abort_incomplete_multipart_days" {
+  description = "미완료 멀티파트 업로드 자동 정리 일수"
+  type        = number
+  default     = 7
+}
+
+variable "traffic_enable_waf_bucket" {
+  description = "us-east-1 CloudFront WAF 전용 S3 버킷(aws-waf-logs-*) 생성 여부"
+  type        = bool
+  default     = true
+}
+
+variable "traffic_enable_notice_bucket" {
+  description = "us-east-1 503 정적 공지 페이지 S3 버킷 생성 여부"
+  type        = bool
+  default     = true
+}

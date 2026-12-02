@@ -100,3 +100,36 @@ output "pod_identity_db_backup_role_arn" {
   description = "GCP modules/gcp/db 의 AWS WIF 신뢰 대상"
   value       = one(module.pod_identity[*].db_backup_role_arn)
 }
+
+# -----------------------------------------------------------------------------
+# modules/aws/traffic — S3 버킷 (통합 로그, WAF 로그, 503 공지)
+# -----------------------------------------------------------------------------
+output "traffic_logs_bucket_name" {
+  description = "서울 통합 로그 S3 버킷 이름"
+  value       = module.traffic.logs_bucket_name
+}
+
+output "traffic_logs_bucket_arn" {
+  description = "서울 통합 로그 S3 버킷 ARN"
+  value       = module.traffic.logs_bucket_arn
+}
+
+output "traffic_waf_logs_bucket_name" {
+  description = "us-east-1 CloudFront WAF 로그 S3 버킷 이름"
+  value       = module.traffic.waf_logs_bucket_name
+}
+
+output "traffic_waf_logs_bucket_arn" {
+  description = "us-east-1 CloudFront WAF 로그 S3 버킷 ARN"
+  value       = module.traffic.waf_logs_bucket_arn
+}
+
+output "traffic_notice_bucket_name" {
+  description = "us-east-1 503 정적 공지 페이지 S3 버킷 이름"
+  value       = module.traffic.notice_bucket_name
+}
+
+output "traffic_notice_bucket_arn" {
+  description = "us-east-1 503 정적 공지 페이지 S3 버킷 ARN"
+  value       = module.traffic.notice_bucket_arn
+}
