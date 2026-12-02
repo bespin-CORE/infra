@@ -151,3 +151,21 @@ output "db_master_user_secret_arn" {
   description = "RDS 가 관리하는 마스터 암호 시크릿 (rds!db-…, 7일 자동 교체)"
   value       = module.db.master_user_secret_arn
 }
+
+output "cache_primary_endpoint_address" {
+  description = "gitops: VALKEY_HOST"
+  value       = module.cache.primary_endpoint_address
+}
+
+output "cache_port" {
+  value = module.cache.port
+}
+
+output "cache_security_group_id" {
+  value = module.cache.security_group_id
+}
+
+output "cache_secret_arn" {
+  description = "vetcore/prod/redis (host, port, password). ESO 동기화 대상"
+  value       = module.cache.secret_arn
+}

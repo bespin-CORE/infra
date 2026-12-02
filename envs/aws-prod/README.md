@@ -12,7 +12,7 @@ AWS 주 사이트(`dr_role = primary`) 인프라를 관리하는 Terraform 루�
 | `backend.tf` | S3 partial backend. `bucket`은 `init -backend-config`로 주입, `use_lockfile`로 잠금, `encrypt = true`로 S3 기본 암호화(SSE-S3, AES256, 무료) 적용 (CMK 미사용) |
 | `common_variables.tf` | 필수 태그 11개 값을 담은 공통 변수. 루트·Child Module 전체가 바이트 단위로 같은 파일 (`make check-common-vars`로 검사) |
 | `.terraform.lock.hcl` | provider 버전·해시 고정 (로컬·CI 동일 버전 보장) |
-| `main.tf` | `module "naming"`, `module "vpc"`, `module "iam"` 호출. `module "eks"`·`module "pod_identity"`는 `enable_cluster_resources = true`(Phase 2)일 때만 생성 (`count`) |
+| `main.tf` | `module "naming"`, `module "vpc"`, `module "iam"`, `module "db"`, `module "cache"` 호출. `module "eks"`·`module "pod_identity"`는 `enable_cluster_resources = true`(Phase 2)일 때만 생성 (`count`) |
 | `guards.tf` | 실수 방지 가드 2개 (`phase_down_guard`, `nat_off_guard`). 아래 "가드" 참고 |
 | `variables.tf` | `aws_region`, 모듈별 입력(`<모듈명>_*`, 예: `vpc_enable_nat`) |
 | `outputs.tf` | 모듈 출력을 `<모듈명>_<출력명>`으로 다시 내보냄 (예: `vpc_vpc_id`) |
@@ -68,7 +68,7 @@ kubectl get nodes                      # 3) No resources found 확인
 | 1 | `modules/naming` | 완료. 리소스 0개 |
 | 2 | `modules/aws/vpc` → `modules/aws/vpn` | vpc 진행 중 (`modules/aws/vpc/README.md`), vpn은 GCP HA VPN 이후 |
 | 3 | `modules/aws/iam`, `modules/aws/registry` | CI 역할·ECR |
-| 4 | `modules/aws/db`, `modules/aws/cache` | RDS·ElastiCache |
+| 4 | `modules/aws/db`, `modules/aws/cache` | RDS·ElastiCache. 사람이 값을 넣는 시크릿은 `bootstrap/aws/secrets.tf` (destroy·apply 반복 시 7일 삭제 예약 충돌 방지) |
 | 5 | `modules/aws/pod-identity` | EKS 생성 후 연동 |
 | 6 | `modules/aws/edge`, `modules/aws/traffic` | CloudFront·ACM·Route 53 (`us_east_1` provider 사용) |
 
