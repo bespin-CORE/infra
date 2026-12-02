@@ -166,6 +166,6 @@ output "cache_security_group_id" {
 }
 
 output "cache_secret_arn" {
-  description = "vetcore/prod/redis (host, port, password). ESO 동기화 대상"
+  description = "vetcore/prod/redis (VALKEY_HOST, VALKEY_PORT, VALKEY_PASSWORD). ESO 동기화 대상"
   value       = module.cache.secret_arn
 }

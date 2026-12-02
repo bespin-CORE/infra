@@ -134,7 +134,7 @@ resource "aws_elasticache_replication_group" "this" {
 # ---------------------------------------------------------------------------
 resource "aws_secretsmanager_secret" "this" {
   name                    = local.names.secret
-  description             = "VetCore Valkey connection (host, port, password), written by Terraform write-only"
+  description             = "VetCore Valkey connection (VALKEY_HOST, VALKEY_PORT, VALKEY_PASSWORD), written by Terraform write-only"
   recovery_window_in_days = var.secret_recovery_window_days
 
   tags = merge(local.tags, { Name = local.names.secret })
@@ -143,10 +143,11 @@ resource "aws_secretsmanager_secret" "this" {
 resource "aws_secretsmanager_secret_version" "this" {
   secret_id = aws_secretsmanager_secret.this.id
 
+  # 키 이름 = 앱 환경변수 이름 (gitops envFrom 으로 그대로 주입, CONFIG_AND_SECRET_SPEC.md 2장)
   secret_string_wo = jsonencode({
-    host     = aws_elasticache_replication_group.this.primary_endpoint_address
-    port     = var.port
-    password = ephemeral.random_password.auth.result
+    VALKEY_HOST     = aws_elasticache_replication_group.this.primary_endpoint_address
+    VALKEY_PORT     = tostring(var.port)
+    VALKEY_PASSWORD = ephemeral.random_password.auth.result
   })
   secret_string_wo_version = var.auth_token_version
 
