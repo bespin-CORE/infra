@@ -326,6 +326,31 @@ resource "aws_eks_access_policy_association" "admin" {
   depends_on = [aws_eks_access_entry.admin]
 }
 
+# 클러스터 읽기 전용 (콘솔·kubectl 에서 모든 리소스 조회, 변경 불가)
+# AmazonEKSAdminViewPolicy: Secret 포함 전체 조회. Secret 을 빼려면 AmazonEKSViewPolicy
+resource "aws_eks_access_entry" "viewer" {
+  for_each = local.cluster_viewers
+
+  cluster_name  = aws_eks_cluster.this.name
+  principal_arn = each.value
+  type          = "STANDARD"
+  tags          = merge(local.tags, { Name = "${local.cluster_name}-viewer-access" })
+}
+
+resource "aws_eks_access_policy_association" "viewer" {
+  for_each = local.cluster_viewers
+
+  cluster_name  = aws_eks_cluster.this.name
+  principal_arn = each.value
+  policy_arn    = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSAdminViewPolicy"
+
+  access_scope {
+    type = "cluster"
+  }
+
+  depends_on = [aws_eks_access_entry.viewer]
+}
+
 # Karpenter가 띄운 EC2가 노드로 조인하려면 필요
 resource "aws_eks_access_entry" "karpenter_node" {
   cluster_name  = aws_eks_cluster.this.name
