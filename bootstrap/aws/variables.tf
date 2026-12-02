@@ -43,3 +43,16 @@ variable "github_oidc_thumbprints" {
   type        = list(string)
   default     = ["6938fd4d98bab03faadb97b34396831e3780aea1", "1c58a3a8518e8759bf075b76b750d4f2df264fcd"]
 }
+
+# tfstate 버킷 수명주기 보관 일수 (현재 버전은 절대 만료하지 않고 이전 버전만 정리)
+variable "tfstate_noncurrent_retention_days" {
+  description = "tfstate 버킷 이전 버전 및 .tflock 잔여 버전 보관 일수"
+  type        = number
+  default     = 90
+}
+
+variable "abort_incomplete_multipart_days" {
+  description = "미완료 멀티파트 업로드 자동 정리 일수"
+  type        = number
+  default     = 7
+}

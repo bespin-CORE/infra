@@ -140,3 +140,33 @@ module "pod_identity" {
   fluent_bit_service_account = var.eks_fluent_bit_service_account
   eso_secret_prefixes        = var.eks_eso_secret_prefixes
 }
+
+# 서울 통합 로그 버킷(CloudTrail·ALB·VPC Flow·CloudFront), us-east-1 WAF 로그 버킷, us-east-1 공지 페이지 버킷
+module "traffic" {
+  source = "../../modules/aws/traffic"
+
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  project       = var.project
+  env           = var.env
+  cloud         = var.cloud
+  dr_role       = var.dr_role
+  team          = var.team
+  owner         = var.owner
+  cost_center   = var.cost_center
+  managed_by    = var.managed_by
+  tier          = "cmn"
+  lifecycle_tag = var.lifecycle_tag
+  part          = "network"
+
+  bucket_suffix                    = var.traffic_bucket_suffix
+  log_retention_days               = var.traffic_log_retention_days
+  waf_log_retention_days           = var.traffic_waf_log_retention_days
+  notice_noncurrent_retention_days = var.traffic_notice_noncurrent_retention_days
+  abort_incomplete_multipart_days  = var.traffic_abort_incomplete_multipart_days
+  enable_waf_bucket                = var.traffic_enable_waf_bucket
+  enable_notice_bucket             = var.traffic_enable_notice_bucket
+}
