@@ -352,7 +352,13 @@ data "aws_iam_policy_document" "karpenter_queue" {
     resources = [aws_sqs_queue.karpenter.arn]
     principals {
       type        = "Service"
-      identifiers = ["events.amazonaws.com", "sqs.amazonaws.com"]
+      identifiers = ["events.amazonaws.com"]
+    }
+    # 이 모듈의 EventBridge 규칙 4개에서 온 메시지만 허용 (다른 규칙·계정이 큐에 쓰는 것 방지)
+    condition {
+      test     = "ArnEquals"
+      variable = "aws:SourceArn"
+      values   = [for r in aws_cloudwatch_event_rule.karpenter : r.arn]
     }
   }
 

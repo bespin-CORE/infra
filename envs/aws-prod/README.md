@@ -12,7 +12,8 @@ AWS 주 사이트(`dr_role = primary`) 인프라를 관리하는 Terraform 루�
 | `backend.tf` | S3 partial backend. `bucket`은 `init -backend-config`로 주입, `use_lockfile`로 잠금, `encrypt = true`로 S3 기본 암호화(SSE-S3, AES256, 무료) 적용 (CMK 미사용) |
 | `common_variables.tf` | 필수 태그 11개 값을 담은 공통 변수. 루트·Child Module 전체가 바이트 단위로 같은 파일 (`make check-common-vars`로 검사) |
 | `.terraform.lock.hcl` | provider 버전·해시 고정 (로컬·CI 동일 버전 보장) |
-| `main.tf` | `module "naming"`, `module "vpc"` 호출 |
+| `main.tf` | `module "naming"`, `module "vpc"`, `module "iam"` 호출. `module "eks"`·`module "pod_identity"`는 `enable_cluster_resources = true`(Phase 2)일 때만 생성 (`count`) |
+| `guards.tf` | 실수 방지 가드 2개 (`phase_down_guard`, `nat_off_guard`). 아래 "가드" 참고 |
 | `variables.tf` | `aws_region`, 모듈별 입력(`<모듈명>_*`, 예: `vpc_enable_nat`) |
 | `outputs.tf` | 모듈 출력을 `<모듈명>_<출력명>`으로 다시 내보냄 (예: `vpc_vpc_id`) |
 

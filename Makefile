@@ -31,7 +31,9 @@ COMMON_VAR_FILES := $(wildcard bootstrap/*/common_variables.tf envs/*/common_var
 # PHASE=1 -> enable_cluster_resources=false (base resources before clusters are up)
 # PHASE=2 -> enable_cluster_resources=true (after EKS/GKE clusters are provisioned via Terraform & running)
 # PHASE=1: 클러스터 미기동·기반 리소스 단계 / PHASE=2: EKS·GKE 생성 및 기동 후 연동 단계
-PHASE ?= 1
+# 기본값 2: EKS 생성 단계 진입 (팀 결정). 클러스터 전 기반 리소스만 볼 때는 PHASE=1 을 명시
+# - AWS: 클러스터가 있는데 PHASE=1 이면 envs/aws-prod/guards.tf phase_down_guard 가 plan 을 막음
+PHASE ?= 2
 # PHASE 값으로 enable_cluster_resources 변수 플래그 생성 (2면 true, 그 외 false)
 CLUSTER_FLAG = -var=enable_cluster_resources=$(if $(filter 2,$(PHASE)),true,false)
 
@@ -47,8 +49,8 @@ help:
 	@echo "  make fmt | fmt-check        - terraform fmt (-check) -recursive"
 	@echo "  make check-common-vars      - verify identical common_variables.tf across roots and child modules"
 	@echo "  make validate               - terraform init -backend=false && validate for the 4 roots"
-	@echo "  make plan-aws [PHASE=1|2]   - read-only plan for envs/aws-prod (PHASE=2 -> enable_cluster_resources=true)"
-	@echo "  make plan-gcp [PHASE=1|2]   - read-only plan for envs/gcp-prod"
+	@echo "  make plan-aws [PHASE=1|2]   - read-only plan for envs/aws-prod (default PHASE=2 -> enable_cluster_resources=true)"
+	@echo "  make plan-gcp [PHASE=1|2]   - read-only plan for envs/gcp-prod (default PHASE=2)"
 	@echo "  make plan-aws-phase1|plan-aws-phase2|plan-gcp-phase1|plan-gcp-phase2"
 	@echo "  make plan-bootstrap-aws|plan-bootstrap-gcp"
 	@echo "  make plan DIR=<root> [OUT=] - generic read-only plan (apply is always manual, never via make)"
