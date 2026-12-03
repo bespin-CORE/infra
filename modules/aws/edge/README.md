@@ -20,6 +20,7 @@
 | 보안 그룹 | ALB SG 인바운드 443 ← CloudFront VPC origin 관리형 SG | – | 2차 |
 | 공지 페이지 | notice 버킷 정책 (이 배포의 OAC 만 읽기, HTTP 거부) | – | 2차 |
 | DNS | Alias A·AAAA (apex, www) → CloudFront | – | 2차 |
+| WAF | Web ACL (us-east-1, `CLOUDFRONT`) + S3 로그 설정, 배포에 연결 | `waf_web_acl` | 1차 (연결은 2차) |
 
 - ALB 는 이 모듈이 만들지 않습니다. gitops `overlays/aws-prod/ingress.yaml` 을 보고 LBC 가 만들고, 이 모듈은 이름(`alb`)으로 조회만 합니다.
 - Route 53 호스팅 영역은 콘솔로 만든 것을 `data` 로 조회만 합니다 (지우면 도메인 NS 위임이 깨짐).
@@ -70,7 +71,7 @@ Alias 레코드는 ALB SG 인바운드(CloudFront → 443)와 공지 버킷 정�
 
 - CloudFront → ALB 는 HTTPS 이고 ALB DNS 이름은 인증서에 없으므로, origin request policy 를 관리형 `AllViewer` 로 두어 Host 헤더(`bespin-core.cloud` 등)를 ALB 로 넘깁니다. CloudFront 는 Host 기준으로 ALB 인증서를 검증합니다.
 - `aws_s3_object` 는 객체 태그 한도(10개) 때문에 11개 공통 태그 대신 provider 기본 태그 9개만 붙습니다 (`tflint-ignore`).
-- 아직 없는 것 (후속): WAF(`waf_web_acl`, 로그 버킷은 traffic 에 있음), CloudFront 액세스 로그(traffic logs 버킷 `cloudfront/`), Route 53 헬스체크·알람(DR).
+- 아직 없는 것 (후속): CloudFront 액세스 로그(traffic logs 버킷 `cloudfront/`), Route 53 헬스체크·알람(DR).
 
 ## 운영 도구 내부 진입 (`ops.tf`, B안)
 
@@ -128,3 +129,39 @@ internal·같은 VPC·운영 ALB SG 부착 조건을 지키는지 확인하고, 
 
 순서: 1차 apply → 운영 Ingress 배포(운영 ALB 생성) → `edge_create_ops_dns = true` 로 2차 apply.
 운영 도구가 늘어도 Ingress `host` 만 추가하면 되고 와일드카드 레코드는 그대로입니다.
+
+## WAF (`waf.tf`)
+
+```text
+사용자 → CloudFront [WAF Web ACL, us-east-1] → VPC origin → 내부 ALB → web 파드
+                       └ 규칙에 걸린 요청 로그 → traffic 모듈 aws-waf-logs-* 버킷 (us-east-1)
+```
+
+| 우선순위 | 규칙 | 내용 | WCU |
+| --- | --- | --- | --- |
+| 10 | `AWSManagedRulesAmazonIpReputationList` | 알려진 악성 IP·봇 | 25 |
+| 20 | `rate-limit-per-ip` | IP 당 5분 `waf_rate_limit`(기본 2000)회 초과 | 2 |
+| 30 | `AWSManagedRulesCommonRuleSet` | OWASP 일반 (XSS, LFI, 본문 8KB 초과 등) | 700 |
+| 40 | `AWSManagedRulesKnownBadInputsRuleSet` | Log4Shell 등 알려진 공격 패턴 | 200 |
+| 50 | `AWSManagedRulesSQLiRuleSet` | SQL 인젝션 | 200 |
+
+`waf_mode` (root `edge_waf_mode`):
+
+| 값 | 관리형 규칙 그룹 | rate 규칙 | 용도 |
+| --- | --- | --- | --- |
+| `count` (기본) | `override_action { count }` | `action { count }` | 차단 없이 집계·로그만. 오탐 확인 기간 |
+| `block` | `override_action { none }` (그룹 기본 동작 = 차단) | `action { block }` | 오탐 확인 후 전환 |
+
+- 로그는 규칙에 걸린 요청(BLOCK·COUNT)만 남기고, `authorization`·`cookie` 헤더는 가립니다.
+- 로그 경로: `s3://aws-waf-logs-.../AWSLogs/<계정>/WAFLogs/us-east-1/<Web ACL 이름>/...` (버킷 정책은 traffic 모듈)
+- 지표: CloudWatch (us-east-1) `AWS/WAFV2`, 규칙별 `metric_name` = `<Web ACL 이름>-<규칙>`
+- CloudFront 배포가 없으면(`create_cloudfront = false`) Web ACL 만 만들고, 배포가 생기면 `web_acl_id` 로 연결됩니다.
+
+**block 전환 전 확인**: count 기간(1~2주) 로그에서 정상 요청이 걸린 규칙을 찾습니다.
+특히 `CommonRuleSet` 의 `SizeRestrictions_BODY`(본문 8KB 초과)는 파일 업로드·큰 JSON API 를 막을 수 있습니다.
+오탐 규칙은 해당 규칙만 `rule_action_override` 로 count 로 두는 방식으로 후속 PR 에서 조정합니다.
+
+```bash
+# 걸린 규칙별 건수 (CloudWatch 콘솔 → WAF → Web ACL → Overview 로도 확인 가능)
+aws wafv2 get-sampled-requests --scope CLOUDFRONT --region us-east-1   --web-acl-arn <Web ACL ARN> --rule-metric-name <metric_name>   --time-window StartTime=<시작>,EndTime=<끝> --max-items 100
+```

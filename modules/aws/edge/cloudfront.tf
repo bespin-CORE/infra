@@ -132,6 +132,9 @@ resource "aws_cloudfront_distribution" "main" {
   retain_on_delete    = false
   wait_for_deployment = true
 
+  # WAF (waf.tf). CLOUDFRONT 범위 Web ACL 은 ID 가 아니라 ARN 으로 연결
+  web_acl_id = one(aws_wafv2_web_acl.cf[*].arn)
+
   tags = merge(local.tags, { Name = local.names["cloudfront"] })
 
   # ALB 5xx → 503 공지 페이지

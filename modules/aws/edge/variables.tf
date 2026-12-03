@@ -103,3 +103,40 @@ variable "create_ops_dns" {
   type        = bool
   default     = false
 }
+
+# -----------------------------------------------------------------------------
+# WAF (waf.tf) — CloudFront 범위 Web ACL (us-east-1)
+# -----------------------------------------------------------------------------
+variable "enable_waf" {
+  description = "CloudFront WAF Web ACL 생성 여부. 배포(create_cloudfront)가 있으면 자동 연결"
+  type        = bool
+  default     = true
+}
+
+variable "waf_mode" {
+  description = "count: 차단 없이 집계·로그만 (오탐 확인 기간), block: 규칙대로 차단"
+  type        = string
+  default     = "count"
+
+  validation {
+    condition     = contains(["count", "block"], var.waf_mode)
+    error_message = "waf_mode 는 count 또는 block 입니다."
+  }
+}
+
+variable "waf_rate_limit" {
+  description = "IP 당 5분 요청 수 상한 (rate-based 규칙). 최소 10"
+  type        = number
+  default     = 2000
+
+  validation {
+    condition     = var.waf_rate_limit >= 10
+    error_message = "waf_rate_limit 은 10 이상이어야 합니다."
+  }
+}
+
+variable "waf_log_bucket_arn" {
+  description = "module.traffic.waf_logs_bucket_arn (us-east-1, aws-waf-logs-*). null 이면 로그 설정 생략"
+  type        = string
+  default     = null
+}
