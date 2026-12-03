@@ -103,3 +103,41 @@ variable "create_ops_dns" {
   type        = bool
   default     = false
 }
+
+# -----------------------------------------------------------------------------
+# WAF (waf.tf) — CloudFront 범위 Web ACL (us-east-1)
+# -----------------------------------------------------------------------------
+variable "enable_waf" {
+  description = "CloudFront WAF Web ACL 생성 여부. 배포(create_cloudfront)가 있으면 자동 연결"
+  type        = bool
+  default     = true
+}
+
+variable "waf_mode" {
+  description = "count: 차단 없이 집계·로그만 (오탐 확인 기간), block: 규칙대로 차단"
+  type        = string
+  default     = "count"
+
+  validation {
+    condition     = contains(["count", "block"], var.waf_mode)
+    error_message = "waf_mode 는 count 또는 block 입니다."
+  }
+
+  # block 은 로그로 오탐을 확인할 수 있을 때만 허용 (로그 없이 차단하면 막힌 정상 요청을 볼 수 없음)
+  validation {
+    condition     = var.waf_mode == "count" || var.waf_logging_enabled
+    error_message = "waf_mode = block 은 waf_logging_enabled = true (WAF 로그 버킷 연결) 일 때만 사용할 수 있습니다."
+  }
+}
+
+variable "waf_logging_enabled" {
+  description = "WAF 로그(S3) 설정 여부. true 면 waf_log_bucket_arn 필수. count 결정용이라 plan 때 정해지는 값만 넣음"
+  type        = bool
+  default     = false
+}
+
+variable "waf_log_bucket_arn" {
+  description = "module.traffic.waf_logs_bucket_arn (us-east-1, aws-waf-logs-*). waf_logging_enabled = true 일 때 사용"
+  type        = string
+  default     = null
+}
