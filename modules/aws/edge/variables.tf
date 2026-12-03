@@ -130,17 +130,6 @@ variable "waf_mode" {
   }
 }
 
-variable "waf_rate_limit" {
-  description = "IP 당 5분 요청 수 상한 (rate-based 규칙). 최소 10"
-  type        = number
-  default     = 2000
-
-  validation {
-    condition     = var.waf_rate_limit >= 10
-    error_message = "waf_rate_limit 은 10 이상이어야 합니다."
-  }
-}
-
 variable "waf_logging_enabled" {
   description = "WAF 로그(S3) 설정 여부. true 면 waf_log_bucket_arn 필수. count 결정용이라 plan 때 정해지는 값만 넣음"
   type        = bool

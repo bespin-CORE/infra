@@ -373,12 +373,6 @@ variable "edge_waf_mode" {
   default     = "count"
 }
 
-variable "edge_waf_rate_limit" {
-  description = "WAF IP 당 5분 요청 수 상한"
-  type        = number
-  default     = 2000
-}
-
 # -----------------------------------------------------------------------------
 # modules/aws/vpn — GCP HA VPN 연결 (값 전달 순서는 modules/aws/vpn/README.md)
 # -----------------------------------------------------------------------------

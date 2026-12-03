@@ -308,9 +308,8 @@ module "edge" {
   create_ops_dns                 = var.edge_create_ops_dns
 
   # CloudFront WAF (us-east-1). 처음엔 count 모드로 로그만 쌓고, 오탐 확인 후 block 전환
-  enable_waf     = var.edge_enable_waf
-  waf_mode       = var.edge_waf_mode
-  waf_rate_limit = var.edge_waf_rate_limit
+  enable_waf = var.edge_enable_waf
+  waf_mode   = var.edge_waf_mode
   # 로그 on/off 는 plan 때 정해지는 traffic 버킷 스위치로 결정 (버킷 ARN 은 대상 값으로만 사용)
   waf_logging_enabled = var.traffic_enable_waf_bucket
   waf_log_bucket_arn  = module.traffic.waf_logs_bucket_arn
