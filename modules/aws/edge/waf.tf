@@ -7,6 +7,8 @@
 #   waf_mode = "block"       : 로그로 오탐을 확인한 뒤 차단 전환
 #
 #   로그: traffic 모듈의 aws-waf-logs-* 버킷 (us-east-1, 버킷 정책은 traffic 에 있음)
+#   요청 샘플(sampled requests)은 끔: 샘플에는 redacted_fields 가 적용되지 않아 authorization·cookie 가 그대로 보임
+#   → 오탐 확인은 CloudWatch 지표(건수) + S3 로그(가림 적용)로 함
 #   연결: CloudFront 배포의 web_acl_id (cloudfront.tf). 배포가 없으면 Web ACL 만 만들어 둠
 # =============================================================================
 
@@ -27,7 +29,7 @@ resource "aws_wafv2_web_acl" "cf" {
   provider = aws.us_east_1
 
   name        = local.names["waf_web_acl"]
-  description = "VetCore CloudFront WAF (${var.waf_mode})"
+  description = "VetCore CloudFront WAF - ${var.waf_mode}" # 괄호 불가 (AWS 설명 패턴)
   scope       = "CLOUDFRONT"
 
   # 규칙에 걸리지 않은 요청은 통과
@@ -62,7 +64,7 @@ resource "aws_wafv2_web_acl" "cf" {
     visibility_config {
       cloudwatch_metrics_enabled = true
       metric_name                = "${local.names["waf_web_acl"]}-rate-limit"
-      sampled_requests_enabled   = true
+      sampled_requests_enabled   = false
     }
   }
 
@@ -94,7 +96,7 @@ resource "aws_wafv2_web_acl" "cf" {
       visibility_config {
         cloudwatch_metrics_enabled = true
         metric_name                = "${local.names["waf_web_acl"]}-${replace(rule.key, "_", "-")}"
-        sampled_requests_enabled   = true
+        sampled_requests_enabled   = false
       }
     }
   }
@@ -102,7 +104,7 @@ resource "aws_wafv2_web_acl" "cf" {
   visibility_config {
     cloudwatch_metrics_enabled = true
     metric_name                = local.names["waf_web_acl"]
-    sampled_requests_enabled   = true
+    sampled_requests_enabled   = false
   }
 
   tags = merge(local.tags, { Name = local.names["waf_web_acl"] })
@@ -114,11 +116,19 @@ resource "aws_wafv2_web_acl" "cf" {
 #   민감 헤더(authorization·cookie)는 로그에서 가림
 # -----------------------------------------------------------------------------
 resource "aws_wafv2_web_acl_logging_configuration" "cf" {
-  count    = var.enable_waf && var.waf_log_bucket_arn != null ? 1 : 0
+  # count 는 plan 때 정해지는 bool 만 사용 (버킷 ARN 은 같은 plan 에서 버킷을 만들면 unknown 이라 count 에 못 씀)
+  count    = var.enable_waf && var.waf_logging_enabled ? 1 : 0
   provider = aws.us_east_1
 
   resource_arn            = aws_wafv2_web_acl.cf[0].arn
   log_destination_configs = [var.waf_log_bucket_arn]
+
+  lifecycle {
+    precondition {
+      condition     = var.waf_log_bucket_arn != null
+      error_message = "waf_logging_enabled = true 인데 waf_log_bucket_arn 이 없습니다 (traffic 모듈 enable_waf_bucket 확인)."
+    }
+  }
 
   redacted_fields {
     single_header {
