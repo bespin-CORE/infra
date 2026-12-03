@@ -106,5 +106,25 @@ gitops 운영 Ingress 에 맞출 값:
 `manage-backend-security-group-rules`·`target-type: ip` 는 `ops.tf` 의 SG 설계(아웃바운드는 Terraform, 파드 쪽 인바운드는 LBC)가 전제로 하는 값이라
 컨트롤러 기본값이 바뀌어도 Ingress 에 명시합니다. 운영 도구 포트가 3000·8080 이 아니면 `ops_target_ports` 를 함께 바꿉니다.
 
+**Argo CD 백엔드 프로토콜**: argocd-server 는 기본적으로 자체 TLS(HTTPS)로 응답합니다. ALB 가 HTTP 로 붙으면 HTTPS 로 리다이렉트(307)해
+브라우저는 무한 리다이렉트, `/healthz` 헬스체크는 unhealthy 가 됩니다. 둘 중 하나를 고릅니다.
+
+| 방법 | 설정 위치 | 값 |
+| --- | --- | --- |
+| A. Argo CD 를 HTTP 로 (권장) | gitops `platform/aws/argocd/values.yaml` | `configs.params."server.insecure": true` (TLS 는 ALB 의 ACM `*.ops` 에서 종료, Ingress 는 Grafana 와 동일) |
+| B. ALB → Argo CD 를 HTTPS 로 | **Argo CD Ingress 에만** | `alb.ingress.kubernetes.io/backend-protocol: HTTPS`, `alb.ingress.kubernetes.io/healthcheck-protocol: HTTPS` |
+
+B 의 어노테이션은 그 Ingress 의 경로에만 적용되므로 Grafana Ingress 에는 넣지 않습니다 (Grafana 는 HTTP).
+
+**운영 ALB 확인 (2차)**: `edge_create_ops_dns = true` 일 때 Terraform 은 이름으로 찾은 운영 ALB 가
+internal·같은 VPC·운영 ALB SG 부착 조건을 지키는지 확인하고, 아니면 plan 을 실패시킵니다 (와일드카드 레코드 미생성).
+1차 apply 로 운영 ALB SG 가 먼저 있어야 plan 단계에서 확인됩니다 (SG 가 없으면 확인이 apply 단계로 미뤄짐).
+
+**운영 ALB 를 지우거나 다시 만들 때**: `edge_create_ops_dns = true` 상태에서 운영 ALB 가 없어지면 다음 aws-prod plan 전체가
+`couldn't find resource` 로 실패해 다른 변경까지 막힙니다. 먼저 `edge_create_ops_dns = false` 로 apply 한 뒤 작업합니다.
+
+**운영 경로 철거 순서**: ① `edge_create_ops_dns = false` apply (와일드카드 삭제) → ② gitops 운영 Ingress 삭제 (LBC 가 운영 ALB 삭제)
+→ ③ 운영 ALB SG·PHZ·ACM 제거 apply. 운영 ALB 가 남아 있으면 운영 ALB SG 삭제가 실패합니다.
+
 순서: 1차 apply → 운영 Ingress 배포(운영 ALB 생성) → `edge_create_ops_dns = true` 로 2차 apply.
 운영 도구가 늘어도 Ingress `host` 만 추가하면 되고 와일드카드 레코드는 그대로입니다.

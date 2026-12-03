@@ -117,6 +117,17 @@ resource "aws_vpc_security_group_egress_rule" "alb_ops_to_app" {
 data "aws_lb" "ops" {
   count = var.create_ops_dns ? 1 : 0
   name  = local.ops_names["alb_ops"]
+
+  # 이름만 맞으면 연결되지 않도록, 운영 ALB 가 내부 진입 조건을 지키는지 확인 (아니면 plan 실패, 레코드 미생성)
+  # - internal (internet-facing 이면 운영 도구가 인터넷에 열릴 수 있음)
+  # - 같은 VPC
+  # - 운영 ALB SG 가 붙어 있음 (Ingress security-groups 누락 시 LBC 기본 SG 가 붙음)
+  lifecycle {
+    postcondition {
+      condition     = self.internal && self.vpc_id == var.vpc_id && contains(tolist(self.security_groups), aws_security_group.alb_ops.id)
+      error_message = "운영 ALB ${local.ops_names["alb_ops"]} 가 내부 진입 조건을 지키지 않습니다 (internal·같은 VPC·SG ${local.ops_names["alb_ops_sg"]} 필요). gitops 운영 Ingress 의 scheme: internal, security-groups 를 확인하세요."
+    }
+  }
 }
 
 resource "aws_route53_record" "ops_wildcard" {
