@@ -190,6 +190,42 @@ resource "aws_s3_bucket_policy" "logs" {
 }
 
 # -----------------------------------------------------------------------------
+# 1-1. CloudTrail 트레일 (계정 API 호출 감사 로그 → 위 통합 로그 버킷 cloudtrail/)
+# - 모든 리전 + 글로벌 서비스 이벤트: us-east-1(IAM·CloudFront·WAF·Route 53)과 안 쓰는 리전 활동도 기록
+# - 관리 이벤트 읽기·쓰기 전체: GetSecretValue 같은 읽기 이벤트도 조회 대상. 계정의 첫 트레일이라 무료
+# - 무결성 검증: 다이제스트 파일도 cloudtrail/ 경로에 쌓여 같은 365일 보관 규칙을 따름
+# - 데이터 이벤트·Insights·CloudWatch Logs 전송은 하지 않음. 보안 알림은 EventBridge 규칙으로 처리
+# - s3_key_prefix 는 위 버킷 정책 경로(cloudtrail/AWSLogs/<ACCOUNT_ID>/*)와 같아야 함
+# -----------------------------------------------------------------------------
+resource "aws_cloudtrail" "main" {
+  name           = module.naming.names.cloudtrail
+  s3_bucket_name = aws_s3_bucket.logs.id
+  s3_key_prefix  = "cloudtrail"
+
+  is_multi_region_trail         = true
+  include_global_service_events = true
+  enable_log_file_validation    = true
+  enable_logging                = true
+
+  advanced_event_selector {
+    name = "management-events-all"
+
+    field_selector {
+      field  = "eventCategory"
+      equals = ["Management"]
+    }
+  }
+
+  tags = merge(local.cmn_tags, {
+    Name = module.naming.names.cloudtrail
+  })
+
+  # 버킷 정책이 먼저 있어야 트레일 생성 때 버킷 쓰기 권한 확인을 통과함
+  # (없으면 InsufficientS3BucketPolicyException)
+  depends_on = [aws_s3_bucket_policy.logs]
+}
+
+# -----------------------------------------------------------------------------
 # 2. us-east-1 CloudFront WAF 로그 버킷 (aws-waf-logs-* 접두사 필수)
 # - AWS 기본 관리형 KMS(aws/s3) 미지원 -> SSE-S3(AES256) 적용
 # -----------------------------------------------------------------------------

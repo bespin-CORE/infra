@@ -127,6 +127,9 @@ locals {
     cw_rds_connections = "${local.prefix}-sec-db-cw-rds-conn"
     cw_vpn_tunnel_base = "${local.prefix}-sec-cmn-cw-vpn"
 
+    # AWS CloudTrail (modules/aws/traffic)
+    cloudtrail = "${local.prefix}-sec-cmn-trail"
+
     # GCP Common / Network / VPN (DR 대기 사이트 네트워크·HA VPN)
     tfstate_gcs         = "${var.project}-gcp-${var.env}-sec-cmn-gcs-tfstate-${local.bucket_suffix}"
     gcp_app_subnet      = "${local.prefix}-pri-app-sub-asne3"

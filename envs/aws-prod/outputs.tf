@@ -232,3 +232,8 @@ output "edge_alb_ops_security_group_name" {
   description = "gitops 운영 Ingress security-groups 값"
   value       = module.edge.alb_ops_security_group_name
 }
+
+output "traffic_cloudtrail_arn" {
+  description = "CloudTrail 트레일 ARN"
+  value       = module.traffic.cloudtrail_arn
+}

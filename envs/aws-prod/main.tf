@@ -142,7 +142,7 @@ module "pod_identity" {
   eso_secret_prefixes        = var.eks_eso_secret_prefixes
 }
 
-# 서울 통합 로그 버킷(CloudTrail·ALB·VPC Flow·CloudFront), us-east-1 WAF 로그 버킷, us-east-1 공지 페이지 버킷
+# 서울 통합 로그 버킷(CloudTrail·ALB·VPC Flow·CloudFront) + CloudTrail 트레일, us-east-1 WAF 로그 버킷, us-east-1 공지 페이지 버킷
 module "traffic" {
   source = "../../modules/aws/traffic"
 
