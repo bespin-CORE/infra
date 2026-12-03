@@ -348,3 +348,15 @@ variable "registry_untagged_expire_days" {
   type        = number
   default     = 7
 }
+
+variable "edge_ops_allowed_cidrs" {
+  description = "운영 ALB 443 허용 CIDR (VPN 클라이언트 대역 등, 키는 규칙 이름). 관리 EC2 SG 는 자동 허용"
+  type        = map(string)
+  default     = {}
+}
+
+variable "edge_create_ops_dns" {
+  description = "운영 ALB(pri-cmn-alb-ops)가 LBC 로 생성된 뒤 true → PHZ *.ops 와일드카드 레코드"
+  type        = bool
+  default     = false
+}

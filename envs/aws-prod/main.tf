@@ -260,6 +260,12 @@ module "edge" {
   # 503 공지 페이지는 traffic 모듈의 notice 버킷 재사용 (OAC·버킷 정책·파일은 edge 가 연결)
   notice_bucket_name = module.traffic.notice_bucket_name
   notice_bucket_arn  = module.traffic.notice_bucket_arn
+
+  # 운영 도구 내부 진입 (B안): PHZ ops.<도메인>, ACM *.ops, 운영 ALB SG(443 ← 관리 EC2)
+  # 운영 ALB 는 gitops 운영 Ingress → LBC 가 생성, 생성 후 edge_create_ops_dns=true 로 *.ops 레코드 연결
+  ops_allowed_security_group_ids = { mgmt = module.vpc.mgmt_sg_id }
+  ops_allowed_cidrs              = var.edge_ops_allowed_cidrs
+  create_ops_dns                 = var.edge_create_ops_dns
 }
 
 # 컨테이너 이미지 레지스트리: ECR 2개(vetcore/web·vetcore/was) + 앱 레포 main 브랜치용 keyless(OIDC) push 역할

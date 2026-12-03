@@ -71,3 +71,60 @@ Alias 레코드는 ALB SG 인바운드(CloudFront → 443)와 공지 버킷 정�
 - CloudFront → ALB 는 HTTPS 이고 ALB DNS 이름은 인증서에 없으므로, origin request policy 를 관리형 `AllViewer` 로 두어 Host 헤더(`bespin-core.cloud` 등)를 ALB 로 넘깁니다. CloudFront 는 Host 기준으로 ALB 인증서를 검증합니다.
 - `aws_s3_object` 는 객체 태그 한도(10개) 때문에 11개 공통 태그 대신 provider 기본 태그 9개만 붙습니다 (`tflint-ignore`).
 - 아직 없는 것 (후속): WAF(`waf_web_acl`, 로그 버킷은 traffic 에 있음), CloudFront 액세스 로그(traffic logs 버킷 `cloudfront/`), Route 53 헬스체크·알람(DR).
+
+## 운영 도구 내부 진입 (`ops.tf`, B안)
+
+Grafana·Argo CD 같은 운영 도구는 CloudFront 를 거치지 않고 **VPC 안에서만** 접속합니다.
+
+```text
+관리 EC2(SSM)·VPN → *.ops.bespin-core.cloud (PHZ, VPC 안에서만 조회) → 운영 내부 ALB (LBC 생성) → 운영 도구 파드
+```
+
+| 리소스 | 이름 | 단계 |
+| --- | --- | --- |
+| PHZ (VPC 연결) | `ops.bespin-core.cloud` | 1차 |
+| ACM (서울) + 공개 영역 DNS 검증 | `*.ops.bespin-core.cloud`, 태그 `...-pub-cmn-acm-ops` | 1차 |
+| 운영 ALB SG (443 ← 관리 EC2 SG·`ops_allowed_cidrs`, → VPC 안 3000·8080) | `vetcore-aws-prod-pri-cmn-sg-alb-ops` | 1차 |
+| PHZ 와일드카드 `*.ops` → 운영 ALB Alias | – | 2차 (`edge_create_ops_dns = true`) |
+
+이름: naming tier 는 `web`·`app`·`db`·`cmn` 만 허용이라 운영 도구는 `cmn` + 접미사 `-ops` 로 조합합니다 (naming 키 추가는 후속).
+
+gitops 운영 Ingress 에 맞출 값:
+
+| 어노테이션·필드 | 값 |
+| --- | --- |
+| `alb.ingress.kubernetes.io/group.name` | 운영 Ingress 끼리 같은 값 (ALB 1개 공유) |
+| `alb.ingress.kubernetes.io/load-balancer-name` | `vetcore-aws-prod-pri-cmn-alb-ops` (32자) |
+| `alb.ingress.kubernetes.io/security-groups` | `vetcore-aws-prod-pri-cmn-sg-alb-ops` |
+| `alb.ingress.kubernetes.io/manage-backend-security-group-rules` | `"true"` (**필수**: SG 를 직접 지정하면 이 값이 있어야 LBC 가 노드·파드 쪽 인바운드 규칙을 추가함. 없으면 ALB → 파드가 막혀 타깃 unhealthy) |
+| `alb.ingress.kubernetes.io/target-type` | `ip` (**필수**: 운영 ALB SG 아웃바운드는 파드 포트 3000·8080 만 허용. 기본값 `instance` 는 NodePort 로 가서 실패하고 ClusterIP 서비스는 대상이 될 수 없음) |
+| `alb.ingress.kubernetes.io/scheme` | `internal` |
+| `alb.ingress.kubernetes.io/listen-ports` | `[{"HTTPS": 443}]` |
+| `alb.ingress.kubernetes.io/healthcheck-path` | Grafana `/api/health`, Argo CD `/healthz` (권장: 기본 `/` 는 Grafana 가 302 로그인 리다이렉트를 줘서 unhealthy 가능) |
+| `spec.tls.hosts`, `spec.rules.host` | `grafana.ops.bespin-core.cloud` 등 (인증서는 `*.ops` 로 자동 탐색) |
+
+`manage-backend-security-group-rules`·`target-type: ip` 는 `ops.tf` 의 SG 설계(아웃바운드는 Terraform, 파드 쪽 인바운드는 LBC)가 전제로 하는 값이라
+컨트롤러 기본값이 바뀌어도 Ingress 에 명시합니다. 운영 도구 포트가 3000·8080 이 아니면 `ops_target_ports` 를 함께 바꿉니다.
+
+**Argo CD 백엔드 프로토콜**: argocd-server 는 기본적으로 자체 TLS(HTTPS)로 응답합니다. ALB 가 HTTP 로 붙으면 HTTPS 로 리다이렉트(307)해
+브라우저는 무한 리다이렉트, `/healthz` 헬스체크는 unhealthy 가 됩니다. 둘 중 하나를 고릅니다.
+
+| 방법 | 설정 위치 | 값 |
+| --- | --- | --- |
+| A. Argo CD 를 HTTP 로 (권장) | gitops `platform/aws/argocd/values.yaml` | `configs.params."server.insecure": true` (TLS 는 ALB 의 ACM `*.ops` 에서 종료, Ingress 는 Grafana 와 동일) |
+| B. ALB → Argo CD 를 HTTPS 로 | **Argo CD Ingress 에만** | `alb.ingress.kubernetes.io/backend-protocol: HTTPS`, `alb.ingress.kubernetes.io/healthcheck-protocol: HTTPS` |
+
+B 의 어노테이션은 그 Ingress 의 경로에만 적용되므로 Grafana Ingress 에는 넣지 않습니다 (Grafana 는 HTTP).
+
+**운영 ALB 확인 (2차)**: `edge_create_ops_dns = true` 일 때 Terraform 은 이름으로 찾은 운영 ALB 가
+internal·같은 VPC·운영 ALB SG 부착 조건을 지키는지 확인하고, 아니면 plan 을 실패시킵니다 (와일드카드 레코드 미생성).
+1차 apply 로 운영 ALB SG 가 먼저 있어야 plan 단계에서 확인됩니다 (SG 가 없으면 확인이 apply 단계로 미뤄짐).
+
+**운영 ALB 를 지우거나 다시 만들 때**: `edge_create_ops_dns = true` 상태에서 운영 ALB 가 없어지면 다음 aws-prod plan 전체가
+`couldn't find resource` 로 실패해 다른 변경까지 막힙니다. 먼저 `edge_create_ops_dns = false` 로 apply 한 뒤 작업합니다.
+
+**운영 경로 철거 순서**: ① `edge_create_ops_dns = false` apply (와일드카드 삭제) → ② gitops 운영 Ingress 삭제 (LBC 가 운영 ALB 삭제)
+→ ③ 운영 ALB SG·PHZ·ACM 제거 apply. 운영 ALB 가 남아 있으면 운영 ALB SG 삭제가 실패합니다.
+
+순서: 1차 apply → 운영 Ingress 배포(운영 ALB 생성) → `edge_create_ops_dns = true` 로 2차 apply.
+운영 도구가 늘어도 Ingress `host` 만 추가하면 되고 와일드카드 레코드는 그대로입니다.

@@ -36,3 +36,26 @@ output "cloudfront_domain_name" {
   description = "CloudFront 기본 도메인 (*.cloudfront.net)"
   value       = one(aws_cloudfront_distribution.main[*].domain_name)
 }
+
+# -----------------------------------------------------------------------------
+# 운영 도구 내부 진입 (ops.tf)
+# -----------------------------------------------------------------------------
+output "ops_zone_id" {
+  description = "PHZ ops.<도메인> ID"
+  value       = aws_route53_zone.ops.zone_id
+}
+
+output "acm_ops_certificate_arn" {
+  description = "*.ops 인증서 ARN (서울, 검증 완료 후 값). LBC 는 운영 Ingress tls.hosts 로 자동 탐색"
+  value       = aws_acm_certificate_validation.ops.certificate_arn
+}
+
+output "alb_ops_name" {
+  description = "gitops 운영 Ingress alb.ingress.kubernetes.io/load-balancer-name 에 넣는 이름 (32자)"
+  value       = local.ops_names["alb_ops"]
+}
+
+output "alb_ops_security_group_name" {
+  description = "gitops 운영 Ingress alb.ingress.kubernetes.io/security-groups 에 넣는 이름"
+  value       = aws_security_group.alb_ops.name
+}

@@ -71,6 +71,21 @@ locals {
   cf_origin_alb    = "vetcore-web-alb"
   cf_origin_notice = "vetcore-notice-s3"
 
+  # 운영 도구 내부 진입 (ops.tf). naming tier 에 ops 가 없어 cmn + 접미사 -ops 로 조합
+  ops_domain   = "${var.ops_subdomain}.${var.domain_name}" # ops.bespin-core.cloud
+  ops_wildcard = "*.${local.ops_domain}"                   # *.ops.bespin-core.cloud
+  ops_names = {
+    alb_ops    = "${module.naming.prefix}-pri-cmn-alb-ops"    # LBC load-balancer-name (ALB 이름 32자 제한, 딱 32자)
+    alb_ops_sg = "${module.naming.prefix}-pri-cmn-sg-alb-ops" # gitops 운영 Ingress security-groups
+    acm_ops    = "${module.naming.prefix}-pub-cmn-acm-ops"
+  }
+  ops_tags = merge(local.tags, { tier = "cmn" })
+
+  # *.ops 인증서 검증 CNAME (도메인 → 검증 옵션)
+  ops_validation_options = {
+    for o in aws_acm_certificate.ops.domain_validation_options : o.domain_name => o
+  }
+
   # CloudFront 를 가리키는 Alias 레코드 (apex + cf_san_prefixes)
   cf_aliases = concat([var.domain_name], local.cf_sans)
   cf_alias_records = merge([

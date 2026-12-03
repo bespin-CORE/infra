@@ -217,3 +217,18 @@ output "registry_ci_push_role_arn" {
   description = "GitHub Actions ECR push 역할 ARN"
   value       = module.registry.ci_push_role_arn
 }
+
+output "edge_ops_zone_id" {
+  description = "PHZ ops.<도메인> ID"
+  value       = module.edge.ops_zone_id
+}
+
+output "edge_alb_ops_name" {
+  description = "gitops 운영 Ingress load-balancer-name 값"
+  value       = module.edge.alb_ops_name
+}
+
+output "edge_alb_ops_security_group_name" {
+  description = "gitops 운영 Ingress security-groups 값"
+  value       = module.edge.alb_ops_security_group_name
+}
