@@ -71,3 +71,34 @@ Alias 레코드는 ALB SG 인바운드(CloudFront → 443)와 공지 버킷 정�
 - CloudFront → ALB 는 HTTPS 이고 ALB DNS 이름은 인증서에 없으므로, origin request policy 를 관리형 `AllViewer` 로 두어 Host 헤더(`bespin-core.cloud` 등)를 ALB 로 넘깁니다. CloudFront 는 Host 기준으로 ALB 인증서를 검증합니다.
 - `aws_s3_object` 는 객체 태그 한도(10개) 때문에 11개 공통 태그 대신 provider 기본 태그 9개만 붙습니다 (`tflint-ignore`).
 - 아직 없는 것 (후속): WAF(`waf_web_acl`, 로그 버킷은 traffic 에 있음), CloudFront 액세스 로그(traffic logs 버킷 `cloudfront/`), Route 53 헬스체크·알람(DR).
+
+## 운영 도구 내부 진입 (`ops.tf`, B안)
+
+Grafana·Argo CD 같은 운영 도구는 CloudFront 를 거치지 않고 **VPC 안에서만** 접속합니다.
+
+```text
+관리 EC2(SSM)·VPN → *.ops.bespin-core.cloud (PHZ, VPC 안에서만 조회) → 운영 내부 ALB (LBC 생성) → 운영 도구 파드
+```
+
+| 리소스 | 이름 | 단계 |
+| --- | --- | --- |
+| PHZ (VPC 연결) | `ops.bespin-core.cloud` | 1차 |
+| ACM (서울) + 공개 영역 DNS 검증 | `*.ops.bespin-core.cloud`, 태그 `...-pub-cmn-acm-ops` | 1차 |
+| 운영 ALB SG (443 ← 관리 EC2 SG·`ops_allowed_cidrs`, → VPC 안 3000·8080) | `vetcore-aws-prod-pri-cmn-sg-alb-ops` | 1차 |
+| PHZ 와일드카드 `*.ops` → 운영 ALB Alias | – | 2차 (`edge_create_ops_dns = true`) |
+
+이름: naming tier 는 `web`·`app`·`db`·`cmn` 만 허용이라 운영 도구는 `cmn` + 접미사 `-ops` 로 조합합니다 (naming 키 추가는 후속).
+
+gitops 운영 Ingress 에 맞출 값:
+
+| 어노테이션·필드 | 값 |
+| --- | --- |
+| `alb.ingress.kubernetes.io/group.name` | 운영 Ingress 끼리 같은 값 (ALB 1개 공유) |
+| `alb.ingress.kubernetes.io/load-balancer-name` | `vetcore-aws-prod-pri-cmn-alb-ops` (32자) |
+| `alb.ingress.kubernetes.io/security-groups` | `vetcore-aws-prod-pri-cmn-sg-alb-ops` |
+| `alb.ingress.kubernetes.io/scheme` | `internal` |
+| `alb.ingress.kubernetes.io/listen-ports` | `[{"HTTPS": 443}]` |
+| `spec.tls.hosts`, `spec.rules.host` | `grafana.ops.bespin-core.cloud` 등 (인증서는 `*.ops` 로 자동 탐색) |
+
+순서: 1차 apply → 운영 Ingress 배포(운영 ALB 생성) → `edge_create_ops_dns = true` 로 2차 apply.
+운영 도구가 늘어도 Ingress `host` 만 추가하면 되고 와일드카드 레코드는 그대로입니다.

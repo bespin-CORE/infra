@@ -65,3 +65,41 @@ variable "create_cloudfront" {
   type        = bool
   default     = false
 }
+
+# -----------------------------------------------------------------------------
+# 운영 도구 내부 진입 (ops.tf, B안)
+# -----------------------------------------------------------------------------
+variable "ops_subdomain" {
+  description = "운영 도구 하위 도메인. PHZ <ops_subdomain>.<domain_name>, ACM *.<ops_subdomain>.<domain_name>"
+  type        = string
+  default     = "ops"
+}
+
+variable "ops_allowed_security_group_ids" {
+  description = "운영 ALB 443 을 허용할 출발지 SG. 키는 규칙 이름 (예: { mgmt = module.vpc.mgmt_sg_id })"
+  type        = map(string)
+  default     = {}
+}
+
+variable "ops_allowed_cidrs" {
+  description = "운영 ALB 443 을 허용할 출발지 CIDR (VPN 클라이언트 대역 등). 키는 규칙 이름. 0.0.0.0/0 금지"
+  type        = map(string)
+  default     = {}
+
+  validation {
+    condition     = !contains(values(var.ops_allowed_cidrs), "0.0.0.0/0")
+    error_message = "운영 ALB 는 내부 전용이라 0.0.0.0/0 은 허용하지 않습니다."
+  }
+}
+
+variable "ops_target_ports" {
+  description = "운영 ALB → 운영 도구 파드 포트 (target-type ip). Grafana 3000, Argo CD server 8080"
+  type        = list(number)
+  default     = [3000, 8080]
+}
+
+variable "create_ops_dns" {
+  description = "운영 ALB(LBC 생성)가 만들어진 뒤 true → PHZ 와일드카드 *.ops 레코드 생성. ALB 가 없으면 data aws_lb 조회 실패"
+  type        = bool
+  default     = false
+}
