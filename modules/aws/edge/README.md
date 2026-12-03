@@ -96,9 +96,15 @@ gitops 운영 Ingress 에 맞출 값:
 | `alb.ingress.kubernetes.io/group.name` | 운영 Ingress 끼리 같은 값 (ALB 1개 공유) |
 | `alb.ingress.kubernetes.io/load-balancer-name` | `vetcore-aws-prod-pri-cmn-alb-ops` (32자) |
 | `alb.ingress.kubernetes.io/security-groups` | `vetcore-aws-prod-pri-cmn-sg-alb-ops` |
+| `alb.ingress.kubernetes.io/manage-backend-security-group-rules` | `"true"` (**필수**: SG 를 직접 지정하면 이 값이 있어야 LBC 가 노드·파드 쪽 인바운드 규칙을 추가함. 없으면 ALB → 파드가 막혀 타깃 unhealthy) |
+| `alb.ingress.kubernetes.io/target-type` | `ip` (**필수**: 운영 ALB SG 아웃바운드는 파드 포트 3000·8080 만 허용. 기본값 `instance` 는 NodePort 로 가서 실패하고 ClusterIP 서비스는 대상이 될 수 없음) |
 | `alb.ingress.kubernetes.io/scheme` | `internal` |
 | `alb.ingress.kubernetes.io/listen-ports` | `[{"HTTPS": 443}]` |
+| `alb.ingress.kubernetes.io/healthcheck-path` | Grafana `/api/health`, Argo CD `/healthz` (권장: 기본 `/` 는 Grafana 가 302 로그인 리다이렉트를 줘서 unhealthy 가능) |
 | `spec.tls.hosts`, `spec.rules.host` | `grafana.ops.bespin-core.cloud` 등 (인증서는 `*.ops` 로 자동 탐색) |
+
+`manage-backend-security-group-rules`·`target-type: ip` 는 `ops.tf` 의 SG 설계(아웃바운드는 Terraform, 파드 쪽 인바운드는 LBC)가 전제로 하는 값이라
+컨트롤러 기본값이 바뀌어도 Ingress 에 명시합니다. 운영 도구 포트가 3000·8080 이 아니면 `ops_target_ports` 를 함께 바꿉니다.
 
 순서: 1차 apply → 운영 Ingress 배포(운영 ALB 생성) → `edge_create_ops_dns = true` 로 2차 apply.
 운영 도구가 늘어도 Ingress `host` 만 추가하면 되고 와일드카드 레코드는 그대로입니다.
