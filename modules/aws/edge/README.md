@@ -154,14 +154,27 @@ internal·같은 VPC·운영 ALB SG 부착 조건을 지키는지 확인하고, 
 
 - 로그는 규칙에 걸린 요청(BLOCK·COUNT)만 남기고, `authorization`·`cookie` 헤더는 가립니다.
 - 로그 경로: `s3://aws-waf-logs-.../AWSLogs/<계정>/WAFLogs/us-east-1/<Web ACL 이름>/...` (버킷 정책은 traffic 모듈)
+- 로그 on/off 는 root 에서 `traffic_enable_waf_bucket` 로 정해집니다 (`waf_logging_enabled`). `block` 은 로그가 켜져 있을 때만 허용합니다 (validation).
 - 지표: CloudWatch (us-east-1) `AWS/WAFV2`, 규칙별 `metric_name` = `<Web ACL 이름>-<규칙>`
+- 요청 샘플(sampled requests)은 끕니다. 샘플에는 `redacted_fields` 가 적용되지 않아 `authorization`·`cookie` 값이 그대로 보이기 때문입니다.
+  콘솔 WAF 화면의 "Sampled requests" 는 비어 있는 게 정상이고, 요청 내용은 S3 로그(가림 적용)로 봅니다.
 - CloudFront 배포가 없으면(`create_cloudfront = false`) Web ACL 만 만들고, 배포가 생기면 `web_acl_id` 로 연결됩니다.
 
-**block 전환 전 확인**: count 기간(1~2주) 로그에서 정상 요청이 걸린 규칙을 찾습니다.
+**count 모드의 한계 (규칙 그룹 단위 count)**: `override_action { count }` 는 그룹 안에서 **처음 걸린 규칙 하나만** 기록하고 그 그룹 평가를 멈춥니다.
+정상 요청이 그룹 안 규칙 A·B 에 모두 걸리면 로그에는 A 만 보입니다. A 만 예외(`rule_action_override` count)로 두고 block 으로 바꾸면 B 가 그 요청을 차단합니다.
+그래서 예외 규칙을 추가했으면 **block 전환 전에 count 로 다시 한 번 확인**합니다 (예외 추가 → count 기간 재확인 → block).
+
+**block 전환 전 확인**: count 기간(1~2주)에 정상 요청이 걸린 규칙을 찾습니다.
 특히 `CommonRuleSet` 의 `SizeRestrictions_BODY`(본문 8KB 초과)는 파일 업로드·큰 JSON API 를 막을 수 있습니다.
 오탐 규칙은 해당 규칙만 `rule_action_override` 로 count 로 두는 방식으로 후속 PR 에서 조정합니다.
 
+| 확인할 것 | 방법 |
+| --- | --- |
+| 규칙별 건수 (기간 전체) | CloudWatch (us-east-1) `AWS/WAFV2` → `CountedRequests`, 차원 `WebACL`·`Rule`=`metric_name` |
+| 어떤 요청이 걸렸는지 | S3 WAF 로그 (`terminatingRuleId`, `nonTerminatingMatchingRules[].ruleId`, `ruleGroupList[]`) |
+| 로그가 쌓이는지 | apply 후 S3 `AWSLogs/<계정>/WAFLogs/` 에 객체가 생기는지 (걸린 요청이 있을 때만 생김) |
+
 ```bash
-# 걸린 규칙별 건수 (CloudWatch 콘솔 → WAF → Web ACL → Overview 로도 확인 가능)
-aws wafv2 get-sampled-requests --scope CLOUDFRONT --region us-east-1   --web-acl-arn <Web ACL ARN> --rule-metric-name <metric_name>   --time-window StartTime=<시작>,EndTime=<끝> --max-items 100
+# 규칙별 COUNT 건수 (일 단위, 최근 14일) — 기간 전체 건수는 샘플이 아니라 지표로 봄
+aws cloudwatch get-metric-statistics --region us-east-1 --namespace AWS/WAFV2   --metric-name CountedRequests   --dimensions Name=WebACL,Value=<Web ACL 이름> Name=Rule,Value=<metric_name>   --start-time <14일 전 ISO8601> --end-time <지금 ISO8601> --period 86400 --statistics Sum
 ```
