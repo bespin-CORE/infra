@@ -237,3 +237,13 @@ output "traffic_cloudtrail_arn" {
   description = "CloudTrail 트레일 ARN"
   value       = module.traffic.cloudtrail_arn
 }
+
+output "edge_waf_web_acl_arn" {
+  description = "CloudFront WAF Web ACL ARN (us-east-1)"
+  value       = module.edge.waf_web_acl_arn
+}
+
+output "edge_waf_mode" {
+  description = "CloudFront WAF 모드 (count / block)"
+  value       = module.edge.waf_mode
+}

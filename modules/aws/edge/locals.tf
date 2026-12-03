@@ -28,6 +28,7 @@ locals {
     acm_cf        = module.naming.names.acm_cf        # pub-web-acm-cf (us-east-1)
     cloudfront    = module.naming.names.cloudfront    # pub-web-cf
     cf_vpc_origin = module.naming.names.cf_vpc_origin # pri-web-cf-vpco
+    waf_web_acl   = module.naming.names.waf_web_acl   # pub-web-waf (us-east-1, CLOUDFRONT)
   }
 
   # 11개 공통 태그 (tflint aws_resource_missing_tags 검사를 위해 var.* 로 직접 조합)

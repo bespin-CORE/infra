@@ -59,3 +59,16 @@ output "alb_ops_security_group_name" {
   description = "gitops 운영 Ingress alb.ingress.kubernetes.io/security-groups 에 넣는 이름"
   value       = aws_security_group.alb_ops.name
 }
+
+# -----------------------------------------------------------------------------
+# WAF (waf.tf)
+# -----------------------------------------------------------------------------
+output "waf_web_acl_arn" {
+  description = "CloudFront WAF Web ACL ARN (us-east-1, enable_waf = false 면 null)"
+  value       = one(aws_wafv2_web_acl.cf[*].arn)
+}
+
+output "waf_mode" {
+  description = "WAF 동작 모드 (count / block)"
+  value       = var.waf_mode
+}
