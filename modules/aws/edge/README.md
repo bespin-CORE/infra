@@ -140,17 +140,19 @@ internal·같은 VPC·운영 ALB SG 부착 조건을 지키는지 확인하고, 
 | 우선순위 | 규칙 | 내용 | WCU |
 | --- | --- | --- | --- |
 | 10 | `AWSManagedRulesAmazonIpReputationList` | 알려진 악성 IP·봇 | 25 |
-| 20 | `rate-limit-per-ip` | IP 당 5분 `waf_rate_limit`(기본 2000)회 초과 | 2 |
 | 30 | `AWSManagedRulesCommonRuleSet` | OWASP 일반 (XSS, LFI, 본문 8KB 초과 등) | 700 |
 | 40 | `AWSManagedRulesKnownBadInputsRuleSet` | Log4Shell 등 알려진 공격 패턴 | 200 |
 | 50 | `AWSManagedRulesSQLiRuleSet` | SQL 인젝션 | 200 |
 
+IP 당 요청 수 제한(rate-based 규칙)은 아직 없습니다. 부하테스트로 정상 트래픽 수준을 확인한 뒤 한도를 정해 추가합니다 (priority 20 비워 둠).
+관리형 규칙은 요청 **내용**만 보므로, 그 전까지 정상 형태의 대량 요청(로그인 무차별 대입, 반복 조회)은 WAF 로 막지 않습니다.
+
 `waf_mode` (root `edge_waf_mode`):
 
-| 값 | 관리형 규칙 그룹 | rate 규칙 | 용도 |
-| --- | --- | --- | --- |
-| `count` (기본) | `override_action { count }` | `action { count }` | 차단 없이 집계·로그만. 오탐 확인 기간 |
-| `block` | `override_action { none }` (그룹 기본 동작 = 차단) | `action { block }` | 오탐 확인 후 전환 |
+| 값 | 관리형 규칙 그룹 | 용도 |
+| --- | --- | --- |
+| `count` (기본) | `override_action { count }` | 차단 없이 집계·로그만. 오탐 확인 기간 |
+| `block` | `override_action { none }` (그룹 기본 동작 = 차단) | 오탐 확인 후 전환 |
 
 - 로그는 규칙에 걸린 요청(BLOCK·COUNT)만 남기고, `authorization`·`cookie` 헤더는 가립니다.
 - 로그 경로: `s3://aws-waf-logs-.../AWSLogs/<계정>/WAFLogs/us-east-1/<Web ACL 이름>/...` (버킷 정책은 traffic 모듈)

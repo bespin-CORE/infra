@@ -37,36 +37,7 @@ resource "aws_wafv2_web_acl" "cf" {
     allow {}
   }
 
-  # IP 당 요청 수 제한 (waf_rate_limit 회 / 5분). 관리형 규칙보다 먼저 평가
-  rule {
-    name     = "rate-limit-per-ip"
-    priority = 20
-
-    action {
-      dynamic "count" {
-        for_each = local.waf_count ? [1] : []
-        content {}
-      }
-      dynamic "block" {
-        for_each = local.waf_count ? [] : [1]
-        content {}
-      }
-    }
-
-    statement {
-      rate_based_statement {
-        limit                 = var.waf_rate_limit
-        aggregate_key_type    = "IP"
-        evaluation_window_sec = 300
-      }
-    }
-
-    visibility_config {
-      cloudwatch_metrics_enabled = true
-      metric_name                = "${local.names["waf_web_acl"]}-rate-limit"
-      sampled_requests_enabled   = false
-    }
-  }
+  # IP 당 요청 수 제한(rate-based)은 부하테스트 후 한도를 정해 추가 예정 (priority 20 비워 둠)
 
   dynamic "rule" {
     for_each = local.waf_managed_rule_groups
