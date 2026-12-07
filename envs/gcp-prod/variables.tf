@@ -86,3 +86,9 @@ variable "vpc_mgmt_vm_desired_status" {
   type        = string
   default     = null
 }
+
+variable "vpc_mgmt_vm_zone" {
+  description = "관리 VM 존. null = gcp_region 의 \"-a\" 존. 지정 시 gcp_region 안의 존이어야 함"
+  type        = string
+  default     = null
+}

@@ -43,4 +43,7 @@ locals {
   # PSA 예약 대역 "10.30.0.0/20" → 주소·접두사 길이로 분리
   psa_address       = cidrhost(var.psa_cidr, 0)
   psa_prefix_length = tonumber(split("/", var.psa_cidr)[1])
+
+  # 관리 VM 존: 미지정 시 gcp_region 의 "-a" 존 → 리전을 바꿔도 관리 서브넷과 같은 리전에 생성
+  mgmt_vm_zone = coalesce(var.mgmt_vm_zone, "${var.gcp_region}-a")
 }

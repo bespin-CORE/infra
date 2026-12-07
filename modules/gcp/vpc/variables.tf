@@ -84,9 +84,14 @@ variable "enable_mgmt_vm" {
 }
 
 variable "mgmt_vm_zone" {
-  description = "관리 VM 존"
+  description = "관리 VM 존. null 이면 gcp_region 의 \"-a\" 존(예: asia-northeast3-a). 지정할 때는 gcp_region 안의 존이어야 함 (관리 서브넷이 gcp_region 에 있으므로)"
   type        = string
-  default     = "asia-northeast3-a"
+  default     = null
+
+  validation {
+    condition     = var.mgmt_vm_zone == null || startswith(coalesce(var.mgmt_vm_zone, "-"), "${var.gcp_region}-")
+    error_message = "mgmt_vm_zone 은 gcp_region 안의 존이어야 합니다 (예: gcp_region = asia-northeast3 → asia-northeast3-a)."
+  }
 }
 
 variable "mgmt_vm_machine_type" {

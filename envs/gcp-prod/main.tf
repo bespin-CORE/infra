@@ -99,6 +99,7 @@ module "vpc" {
   enable_nat        = var.vpc_enable_nat
 
   enable_mgmt_vm         = var.vpc_enable_mgmt_vm
+  mgmt_vm_zone           = var.vpc_mgmt_vm_zone
   mgmt_vm_machine_type   = var.vpc_mgmt_vm_machine_type
   mgmt_vm_desired_status = var.vpc_mgmt_vm_desired_status
 }

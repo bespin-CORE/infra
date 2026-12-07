@@ -93,7 +93,7 @@ GKE는 노드마다 파드 대역을 통째로 떼어 줍니다. 최대 파드 1
 | `enable_nat` | `true` | `false`면 NAT만 지움 (라우터 유지) |
 | `lb_health_check_ports` | `["80"]` | web(nginx) 컨테이너 포트 |
 | `enable_mgmt_vm` | `true` | VM만 켜고 끔 (서브넷·방화벽은 항상 만듦) |
-| `mgmt_vm_machine_type`, `mgmt_vm_disk_size_gb`, `mgmt_vm_zone` | `e2-small`, `20`, `asia-northeast3-a` | |
+| `mgmt_vm_machine_type`, `mgmt_vm_disk_size_gb`, `mgmt_vm_zone` | `e2-small`, `20`, `null`(= `<gcp_region>-a`) | 존은 `gcp_region` 안이어야 함 (validation) |
 | `mgmt_vm_desired_status` | `null` | `null`이면 전원 상태를 Terraform이 관리하지 않음 |
 | `mgmt_vm_startup_script` | `null` | kubectl·gke-gcloud-auth-plugin 설치 등 |
 

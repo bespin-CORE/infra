@@ -158,7 +158,7 @@ resource "google_compute_instance" "mgmt" {
   count = var.enable_mgmt_vm ? 1 : 0
 
   name                      = local.n.gcp_vm_mgmt
-  zone                      = var.mgmt_vm_zone
+  zone                      = local.mgmt_vm_zone
   machine_type              = var.mgmt_vm_machine_type
   desired_status            = var.mgmt_vm_desired_status
   allow_stopping_for_update = true

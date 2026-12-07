@@ -30,5 +30,6 @@ enable_cluster_resources = false
 # vpc_psa_cidr          = "10.30.0.0/20" # 바꾸면 AWS 담당에게 알림 (RDS SG·VPN)
 # vpc_enable_nat        = true
 # vpc_enable_mgmt_vm    = true
+# vpc_mgmt_vm_zone           = null      # null = <gcp_region>-a
 # vpc_mgmt_vm_machine_type   = "e2-small"
 # vpc_mgmt_vm_desired_status = null      # null = 전원 상태를 Terraform 이 관리하지 않음
