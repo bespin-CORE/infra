@@ -11,11 +11,11 @@ terraform {
 
   required_providers {
     # state 버킷·API 활성화·WIF·서비스 계정·IAM 등 이 루트의 모든 리소스에 사용
-    # [인수인계] "~> 7.0": AGENTS.md A4 의 GCP provider 기준, .tflint.hcl google 플러그인(0.30.0)과
-    #   같은 메이저를 대상으로 함. envs/gcp-prod 도 같은 메이저로 맞춰 루트 간 스키마 차이를 없앨 것
+    # [인수인계] "~> 8.9": 8.9 이상 8.x 만 허용 (리뷰 반영으로 7.x → 8.x 상향, lock 은 8.12.0 고정)
+    #   envs/gcp-prod 도 같은 메이저로 맞춰 루트 간 스키마 차이를 없앨 것
     google = {
       source  = "hashicorp/google"
-      version = "~> 7.0"
+      version = "~> 8.9"
     }
   }
 }

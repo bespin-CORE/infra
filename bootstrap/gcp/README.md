@@ -31,7 +31,7 @@ VetCore 멀티클라우드(AWS Primary / GCP Pilot Light DR) 인프라에서 **G
 
 | 파일 | 한 줄 요약 |
 |---|---|
-| `versions.tf` | Terraform `>= 1.11`, `hashicorp/google ~> 7.0` 고정 (lock 파일로 정확한 버전 고정) |
+| `versions.tf` | Terraform `>= 1.11`, `hashicorp/google ~> 8.9` 고정 (lock 8.12.0) |
 | `backend.tf` | `backend "gcs"` partial 설정 (`prefix = "bootstrap/gcp"`, bucket은 init 시 주입) |
 | `providers.tf` | `google` 프로바이더 + `default_labels`(`module.naming.default_labels`, 9개) |
 | `common_variables.tf` | 모든 루트·모듈 공통 변수 11개 (해시 동일 유지) |
@@ -42,9 +42,9 @@ VetCore 멀티클라우드(AWS Primary / GCP Pilot Light DR) 인프라에서 **G
 > 같은 폴더의 `terraform.tfvars.example`은 `.tf`가 아니며, 값 예시(`gcp_project_id`, `gcp_region`, `state_bucket_suffix`, `github_org`, `infra_repo_name`)만 담습니다. 실제 `terraform.tfvars`는 커밋 금지.
 
 ### `versions.tf`
-- **내용:** `required_version = ">= 1.11"`, `google ~> 7.0` (`.terraform.lock.hcl`, linux_amd64·windows_amd64·darwin_arm64 해시).
+- **내용:** `required_version = ">= 1.11"`, `google ~> 8.9` (`.terraform.lock.hcl` 8.12.0, linux_amd64·windows_amd64·darwin_arm64 해시).
 - **역할:** 팀원·CI가 같은 Terraform/프로바이더 버전을 쓰게 강제.
-- **왜:** 팀 표준 1.11 이상(레포 `.terraform-version` 1.15.8). AGENTS.md A4의 GCP provider 기준과 `.tflint.hcl` google 플러그인(0.30.0)에 맞춰 7.x 메이저로 고정.
+- **왜:** 팀 표준 1.11 이상(레포 `.terraform-version` 1.15.8). 8.9 이상 8.x 메이저로 고정(마이너 업데이트만 허용). `envs/gcp-prod`도 같은 메이저로 맞출 것.
 
 ### `backend.tf`
 - **내용:** `backend "gcs"` { `prefix = "bootstrap/gcp"` }. **`bucket`은 비워 둠.**
