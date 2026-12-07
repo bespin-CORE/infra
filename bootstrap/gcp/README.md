@@ -111,17 +111,17 @@ cp terraform.tfvars.example terraform.tfvars  # 값 채우기 (커밋 금지)
 terraform init
 terraform plan  -var-file=common.tfvars -var-file=terraform.tfvars
 terraform apply -var-file=common.tfvars -var-file=terraform.tfvars
-# 2) 주석 원복 후 원격 state로 이관
-#    이관 실패에 대비해 로컬 state 를 먼저 백업
-cp terraform.tfstate /tmp/bootstrap-gcp.tfstate.bak
-terraform init -migrate-state -backend-config="bucket=<STATE_BUCKET>" && terraform state list
-# 3) gcloud CLI 계정 로그인 (application-default login 은 ADC 만 설정하고 gcloud CLI 활성 계정은 바꾸지 않음)
+# 2) gcloud CLI 계정 로그인 (application-default login 은 ADC 만 설정하고 gcloud CLI 활성 계정은 바꾸지 않음)
 gcloud auth login
-#    원격 state 객체(default.tfstate)가 실제로 있는지 확인
-gcloud storage ls gs://<STATE_BUCKET>/bootstrap/gcp/
-# 4) 위 확인이 모두 성공한 뒤에만 로컬 state·백업 삭제 (실패 시 백업으로 복구)
-rm -f terraform.tfstate terraform.tfstate.backup /tmp/bootstrap-gcp.tfstate.bak
-# 5) 2단 tfvars를 버킷에 업로드 — 두 업로드가 모두 성공해야만 로컬 tfvars 삭제
+# 3) 주석 원복 후 원격 state로 이관 → 검증 → 로컬 state 정리를 한 체인(&&)으로 실행
+#    - 백업·이관·state 조회·원격 객체 확인 중 하나라도 실패하면 rm 까지 도달하지 않음
+#    - 실패 시 로컬 terraform.tfstate 와 /tmp/bootstrap-gcp.tfstate.bak 이 그대로 남으므로 원인 해결 후 재시도
+cp terraform.tfstate /tmp/bootstrap-gcp.tfstate.bak && \
+  terraform init -migrate-state -backend-config="bucket=<STATE_BUCKET>" && \
+  terraform state list && \
+  gcloud storage ls gs://<STATE_BUCKET>/bootstrap/gcp/default.tfstate && \
+  rm -f terraform.tfstate terraform.tfstate.backup /tmp/bootstrap-gcp.tfstate.bak
+# 4) 2단 tfvars를 버킷에 업로드 — 두 업로드가 모두 성공해야만 로컬 tfvars 삭제
 gcloud storage cp common.tfvars    gs://<STATE_BUCKET>/tfvars/common.tfvars && \
   gcloud storage cp terraform.tfvars gs://<STATE_BUCKET>/tfvars/bootstrap-gcp/terraform.tfvars && \
   rm -f common.tfvars terraform.tfvars
