@@ -73,3 +73,33 @@ module "naming" {
 # - 클러스터가 있어야 하는 리소스(GKE NEG 연결 등)는 var.enable_cluster_resources 로 감쌈
 #   (PHASE=1: false, PHASE=2: true — Makefile 이 -var 로 넘김)
 # =============================================================================
+
+# 네트워크(VPC·서브넷·PSA·Cloud NAT·방화벽·관리 VM) — 담당 ① (part = network)
+module "vpc" {
+  source = "../../modules/gcp/vpc"
+
+  project       = var.project
+  env           = var.env
+  cloud         = module.naming.default_labels["cloud"]
+  dr_role       = module.naming.default_labels["dr_role"]
+  team          = var.team
+  owner         = var.owner
+  cost_center   = var.cost_center
+  managed_by    = var.managed_by
+  tier          = "cmn"
+  lifecycle_tag = var.lifecycle_tag
+  part          = "network"
+
+  gcp_region        = var.gcp_region
+  app_subnet_cidr   = var.vpc_app_subnet_cidr
+  gke_pods_cidr     = var.vpc_gke_pods_cidr
+  gke_services_cidr = var.vpc_gke_services_cidr
+  mgmt_subnet_cidr  = var.vpc_mgmt_subnet_cidr
+  psa_cidr          = var.vpc_psa_cidr
+  enable_nat        = var.vpc_enable_nat
+
+  enable_mgmt_vm         = var.vpc_enable_mgmt_vm
+  mgmt_vm_zone           = var.vpc_mgmt_vm_zone
+  mgmt_vm_machine_type   = var.vpc_mgmt_vm_machine_type
+  mgmt_vm_desired_status = var.vpc_mgmt_vm_desired_status
+}

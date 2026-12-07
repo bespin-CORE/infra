@@ -27,3 +27,68 @@ variable "enable_cluster_resources" {
   type        = bool
   default     = false
 }
+
+# -----------------------------------------------------------------------------
+# modules/gcp/vpc (vpc_ 접두사) — 대역 계획: modules/gcp/vpc/README.md "CIDR"
+# -----------------------------------------------------------------------------
+
+variable "vpc_app_subnet_cidr" {
+  description = "앱 서브넷(GKE 노드) 대역"
+  type        = string
+  default     = "10.20.0.0/22"
+}
+
+variable "vpc_gke_pods_cidr" {
+  description = "GKE 파드 보조 대역 (/20 = 노드 최대 16대, 최대 파드 110 기본)"
+  type        = string
+  default     = "10.21.0.0/20"
+}
+
+variable "vpc_gke_services_cidr" {
+  description = "GKE 서비스 보조 대역. null 이면 GKE 관리형 기본 대역 사용"
+  type        = string
+  default     = "10.22.0.0/20"
+}
+
+variable "vpc_mgmt_subnet_cidr" {
+  description = "관리 서브넷(관리 VM) 대역"
+  type        = string
+  default     = "10.20.4.0/24"
+}
+
+# 바꾸면 AWS 쪽(envs/aws-prod tfvars 의 GCP PSA 대역)도 같이 바꿔야 함 → AWS 담당에게 알림
+variable "vpc_psa_cidr" {
+  description = "Private Services Access 예약 대역 (Cloud SQL·DMS). AWS RDS SG·VPN 라우팅과 같은 값"
+  type        = string
+  default     = "10.30.0.0/20"
+}
+
+variable "vpc_enable_nat" {
+  description = "Cloud NAT 생성 여부. false 면 NAT 만 지움 (라우터 유지)"
+  type        = bool
+  default     = true
+}
+
+variable "vpc_enable_mgmt_vm" {
+  description = "관리 VM 생성 여부"
+  type        = bool
+  default     = true
+}
+
+variable "vpc_mgmt_vm_machine_type" {
+  description = "관리 VM 머신 타입"
+  type        = string
+  default     = "e2-small"
+}
+
+variable "vpc_mgmt_vm_desired_status" {
+  description = "관리 VM 전원 상태. null 이면 Terraform 이 관리하지 않음 (평소 사람이 중지·시작)"
+  type        = string
+  default     = null
+}
+
+variable "vpc_mgmt_vm_zone" {
+  description = "관리 VM 존. null = gcp_region 의 \"-a\" 존. 지정 시 gcp_region 안의 존이어야 함"
+  type        = string
+  default     = null
+}

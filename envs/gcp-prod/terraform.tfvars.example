@@ -19,3 +19,17 @@ gcp_region = "asia-northeast3"
 
 # [2-Phase] 클러스터 의존 리소스 — 평소에는 false 로 두고, make plan-gcp PHASE=1|2 가 덮어씀
 enable_cluster_resources = false
+
+# -----------------------------------------------------------------------------
+# modules/gcp/vpc — 기본값(아래)과 같으면 생략 가능
+# -----------------------------------------------------------------------------
+# vpc_app_subnet_cidr   = "10.20.0.0/22"
+# vpc_gke_pods_cidr     = "10.21.0.0/20" # /20 = 노드 최대 16대
+# vpc_gke_services_cidr = "10.22.0.0/20" # null = GKE 관리형 기본 대역
+# vpc_mgmt_subnet_cidr  = "10.20.4.0/24"
+# vpc_psa_cidr          = "10.30.0.0/20" # 바꾸면 AWS 담당에게 알림 (RDS SG·VPN)
+# vpc_enable_nat        = true
+# vpc_enable_mgmt_vm    = true
+# vpc_mgmt_vm_zone           = null      # null = <gcp_region>-a
+# vpc_mgmt_vm_machine_type   = "e2-small"
+# vpc_mgmt_vm_desired_status = null      # null = 전원 상태를 Terraform 이 관리하지 않음
