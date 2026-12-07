@@ -35,14 +35,14 @@ VetCore 멀티클라우드(AWS Primary / GCP Pilot Light DR) 인프라에서 **G
 | `backend.tf` | `backend "gcs"` partial 설정 (`prefix = "bootstrap/gcp"`, bucket은 init 시 주입) |
 | `providers.tf` | `google` 프로바이더 + `default_labels`(`module.naming.default_labels`, 9개) |
 | `common_variables.tf` | 모든 루트·모듈 공통 변수 11개 (해시 동일 유지) |
-| `variables.tf` | 이 루트 전용 입력 7개 |
+| `variables.tf` | 이 루트 전용 입력 8개 |
 | `main.tf` | naming 모듈 + API/GCS/WIF/SA/IAM 리소스 전부 (CMEK 미사용) |
 | `outputs.tf` | state 버킷명, WIF Pool·Provider 이름, CI plan SA 이메일 |
 
 > 같은 폴더의 `terraform.tfvars.example`은 `.tf`가 아니며, 값 예시(`gcp_project_id`, `gcp_region`, `state_bucket_suffix`, `github_org`, `infra_repo_name`)만 담습니다. 실제 `terraform.tfvars`는 커밋 금지.
 
 ### `versions.tf`
-- **내용:** `required_version = ">= 1.11"`, `google ~> 7.0` (`.terraform.lock.hcl`, linux_amd64 해시).
+- **내용:** `required_version = ">= 1.11"`, `google ~> 7.0` (`.terraform.lock.hcl`, linux_amd64·windows_amd64·darwin_arm64 해시).
 - **역할:** 팀원·CI가 같은 Terraform/프로바이더 버전을 쓰게 강제.
 - **왜:** 팀 표준 1.11 이상(레포 `.terraform-version` 1.15.8). AGENTS.md A4의 GCP provider 기준과 `.tflint.hcl` google 플러그인(0.30.0)에 맞춰 7.x 메이저로 고정.
 
@@ -71,6 +71,7 @@ VetCore 멀티클라우드(AWS Primary / GCP Pilot Light DR) 인프라에서 **G
 | `gcp_region` | `asia-northeast3` | 배포 리전·state 버킷 위치 |
 | `state_bucket_suffix` | `""` | GCS 버킷명은 전역 유일 → 충돌 시에만 접미사 부여 |
 | `github_org` | `bespin-CORE` | WIF 신뢰 대상 GitHub 조직 |
+| `github_org_id` | `327725381` | WIF 조건용 조직 불변 숫자 ID (`gh api orgs/bespin-CORE --jq .id`) |
 | `infra_repo_name` | `infra` | 읽기 전용 plan SA를 가장할 수 있는 인프라 레포 |
 | `tfstate_noncurrent_retention_days` | `90` | 이전(ARCHIVED) 버전 보관 일수 |
 | `abort_incomplete_multipart_days` | `7` | 미완료 멀티파트 업로드 정리 일수 |
@@ -80,10 +81,12 @@ VetCore 멀티클라우드(AWS Primary / GCP Pilot Light DR) 인프라에서 **G
 2. **`locals.state_bucket_name`**: suffix가 있으면 `<기본명>-<suffix>`.
 3. **`google_project_service.apis`** (14개, `disable_on_destroy = false`): `artifactregistry`, `certificatemanager`, `cloudresourcemanager`, `compute`, `container`, `datamigration`, `iam`, `iamcredentials`, `iap`, `monitoring`, `secretmanager`, `servicenetworking`, `sqladmin`, `sts`. 코드에서 지워도 API를 끄지 않아 다른 루트 장애를 막음.
 4. **GCS state 버킷** `google_storage_bucket.tfstate`: 리전 버킷, `uniform_bucket_level_access`, `public_access_prevention = "enforced"`, `force_destroy = false`, **`prevent_destroy = true`**, 버전 관리, 라벨 `tier_tags["cmn"]`, 수명주기 2개(ARCHIVED 버전 `Delete` / `AbortIncompleteMultipartUpload`).
-5. **WIF Pool·Provider**: 발급자 `https://token.actions.githubusercontent.com`, 매핑 `google.subject`·`attribute.repository`·`attribute.ref`·`attribute.actor`, 조건 `assertion.repository_owner == '<github_org>'`.
+5. **WIF Pool·Provider**: 발급자 `https://token.actions.githubusercontent.com`, 매핑 `google.subject`·`attribute.repository`·`attribute.ref`·`attribute.actor`·`attribute.repository_owner_id`, 조건 `assertion.repository_owner_id == '<github_org_id>'`.
+   - **이름 대신 불변 숫자 ID**: 조직 이름이 바뀌거나 옛 이름을 제3자가 재등록해도 ID는 재사용되지 않으므로 다른 조직 토큰이 Pool에 들어올 수 없음.
    - **조직 단위 조건은 의도된 설계**: `bespin-CORE/app`의 `ci-push` SA도 같은 Pool·Provider를 공유하기 위함. **레포 단위 제한은 각 SA의 `roles/iam.workloadIdentityUser` 바인딩**에서 따로 겁니다.
 6. **CI plan SA** `google_service_account.ci_plan` (키 발급 없음):
    - `roles/viewer` (프로젝트): plan의 리소스 조회용, 쓰기 권한 없음
+   - `roles/iam.securityReviewer` (프로젝트): `roles/viewer`에 없는 `storage.buckets.getIamPolicy` 등 IAM 정책 **읽기** 권한. `.github/workflows/plan.yml`·`drift.yml`이 이 루트의 IAM 바인딩(`ci_plan_state_read` 등)을 refresh하려면 필요. 쓰기 권한 없음
    - `roles/storage.objectViewer` (state 버킷 한정): **`roles/viewer`에는 `storage.objects.get`이 없어** 이 바인딩이 없으면 `plan.yml`/`drift.yml`이 2단 tfvars를 받거나 state를 읽지 못함. 쓰기 권한이 없으므로 사람이 잡은 잠금 파일도 건드리지 못함
    - `roles/iam.workloadIdentityUser` (SA): `principalSet://iam.googleapis.com/<pool>/attribute.repository/<org>/<repo>`만 가장 허용
 - **왜:** 거버넌스 1.2·3.5 — CI는 **plan만**, apply는 사람이 수동. state 버킷은 실수로 지워지면 전체 인프라 추적이 끊기므로 `prevent_destroy`로 보호.
@@ -109,13 +112,19 @@ terraform init
 terraform plan  -var-file=common.tfvars -var-file=terraform.tfvars
 terraform apply -var-file=common.tfvars -var-file=terraform.tfvars
 # 2) 주석 원복 후 원격 state로 이관
-terraform init -migrate-state -backend-config="bucket=<STATE_BUCKET>"
-terraform state list    # 리소스 확인
-rm -f terraform.tfstate terraform.tfstate.backup
-# 3) 2단 tfvars를 버킷에 업로드
-gcloud storage cp common.tfvars    gs://<STATE_BUCKET>/tfvars/common.tfvars
-gcloud storage cp terraform.tfvars gs://<STATE_BUCKET>/tfvars/bootstrap-gcp/terraform.tfvars
-rm -f common.tfvars terraform.tfvars
+#    이관 실패에 대비해 로컬 state 를 먼저 백업
+cp terraform.tfstate /tmp/bootstrap-gcp.tfstate.bak
+terraform init -migrate-state -backend-config="bucket=<STATE_BUCKET>" && terraform state list
+# 3) gcloud CLI 계정 로그인 (application-default login 은 ADC 만 설정하고 gcloud CLI 활성 계정은 바꾸지 않음)
+gcloud auth login
+#    원격 state 객체(default.tfstate)가 실제로 있는지 확인
+gcloud storage ls gs://<STATE_BUCKET>/bootstrap/gcp/
+# 4) 위 확인이 모두 성공한 뒤에만 로컬 state·백업 삭제 (실패 시 백업으로 복구)
+rm -f terraform.tfstate terraform.tfstate.backup /tmp/bootstrap-gcp.tfstate.bak
+# 5) 2단 tfvars를 버킷에 업로드 — 두 업로드가 모두 성공해야만 로컬 tfvars 삭제
+gcloud storage cp common.tfvars    gs://<STATE_BUCKET>/tfvars/common.tfvars && \
+  gcloud storage cp terraform.tfvars gs://<STATE_BUCKET>/tfvars/bootstrap-gcp/terraform.tfvars && \
+  rm -f common.tfvars terraform.tfvars
 ```
 
 ### GitHub Repository Variables 등록 (`bespin-CORE/infra` → Settings → Variables)

@@ -25,3 +25,7 @@ state_bucket_suffix = ""
 # WIF 로 읽기 전용 plan SA 를 가장할 수 있는 GitHub 조직/레포
 github_org      = "bespin-CORE"
 infra_repo_name = "infra"
+
+# WIF Provider 조건에 쓰는 조직 불변 숫자 ID (조직 이름 변경·재등록에도 안전)
+# - 확인: gh api orgs/<github_org> --jq .id  (bespin-CORE = 327725381, 기본값과 같으면 생략 가능)
+github_org_id = "327725381"

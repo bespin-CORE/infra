@@ -29,11 +29,23 @@ variable "state_bucket_suffix" {
   default     = ""
 }
 
-# WIF provider 의 attribute_condition 과 SA 바인딩에서 허용할 GitHub 조직
+# SA 바인딩(principalSet .../attribute.repository/<org>/<repo>)에서 허용할 GitHub 조직 이름
 variable "github_org" {
   description = "WIF 신뢰 대상 GitHub 조직 이름"
   type        = string
   default     = "bespin-CORE"
+}
+
+# WIF provider attribute_condition 에서 허용할 GitHub 조직의 "불변 숫자 ID"
+# - 왜 이름(github_org) 대신 ID 로 거는가: 조직 이름은 변경 가능하고, 바뀐 뒤 옛 이름을 다른 사람이
+#   등록할 수 있음. 이름 조건이면 그 조직 토큰도 Pool 에 들어오지만 숫자 ID 는 절대 재사용되지 않음
+# - 기본값 327725381 = bespin-CORE (`gh api orgs/bespin-CORE --jq .id` 로 확인)
+# - 조직을 옮기면 위 명령으로 새 ID 를 확인해 2단 tfvars 에 넣음
+# - github_org(이름)는 SA 바인딩의 attribute.repository(<org>/<repo>) 값에 계속 쓰임
+variable "github_org_id" {
+  description = "WIF 신뢰 대상 GitHub 조직의 불변 숫자 ID (assertion.repository_owner_id)"
+  type        = string
+  default     = "327725381"
 }
 
 # 읽기 전용 plan SA 를 쓸 수 있는 인프라 레포 이름 (github_org/infra_repo_name 조합만 위임 가능)

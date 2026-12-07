@@ -162,7 +162,8 @@ resource "google_iam_workload_identity_pool" "github" {
 #     google.subject       = assertion.sub (예: repo:bespin-CORE/infra:pull_request)
 #     attribute.repository = 레포 전체 이름 → SA 바인딩의 principalSet 조건에 사용
 #     attribute.ref·actor  = 감사 로그 추적용
-# - attribute_condition 을 "조직" 단위로 둔 것은 의도된 설계:
+#     attribute.repository_owner_id = 조직 불변 숫자 ID (아래 조건에 사용)
+# - attribute_condition 을 "조직"(불변 ID) 단위로 둔 것은 의도된 설계:
 #     bespin-CORE/app 레포의 ci-push SA 도 이 Pool·Provider 를 함께 써야 하므로 레포 단위로 막지 않음.
 #     레포 단위 제한은 각 SA 의 roles/iam.workloadIdentityUser 바인딩(principalSet .../attribute.repository/<org>/<repo>)
 #     에서 따로 걸므로, 다른 레포 토큰은 Pool 에 들어와도 해당 SA 를 가장할 수 없음.
@@ -177,9 +178,13 @@ resource "google_iam_workload_identity_pool_provider" "github" {
     "attribute.repository" = "assertion.repository"
     "attribute.ref"        = "assertion.ref"
     "attribute.actor"      = "assertion.actor"
+    # 조직 숫자 ID(불변). attribute_condition 과 감사 로그에서 조직 식별에 사용
+    "attribute.repository_owner_id" = "assertion.repository_owner_id"
   }
 
-  attribute_condition = "assertion.repository_owner == '${var.github_org}'"
+  # 조직 "이름"(repository_owner)이 아닌 불변 "숫자 ID"(repository_owner_id)로 조건을 검:
+  # 조직 이름이 바뀌거나, 옛 이름을 제3자가 새로 등록(재사용)해도 그 토큰은 ID 가 달라 Pool 에 못 들어옴
+  attribute_condition = "assertion.repository_owner_id == '${var.github_org_id}'"
 
   oidc {
     issuer_uri = "https://token.actions.githubusercontent.com"
@@ -204,6 +209,17 @@ resource "google_service_account" "ci_plan" {
 resource "google_project_iam_member" "ci_plan_viewer" {
   project = var.gcp_project_id
   role    = "roles/viewer"
+  member  = "serviceAccount:${google_service_account.ci_plan.email}"
+}
+
+# IAM 정책 읽기 전용 (roles/iam.securityReviewer)
+# - 왜 필요한가: .github/workflows/plan.yml·drift.yml 이 bootstrap/gcp 를 plan 할 때
+#   google_storage_bucket_iam_member.ci_plan_state_read 등을 refresh 하려면 storage.buckets.getIamPolicy·
+#   iam.serviceAccounts.getIamPolicy 가 필요한데, roles/viewer 에는 이 권한이 없어 plan 이 403 으로 실패함
+# - getIamPolicy 등 *.get/list 권한만 있는 역할이라 쓰기(setIamPolicy) 권한은 늘지 않음
+resource "google_project_iam_member" "ci_plan_security_reviewer" {
+  project = var.gcp_project_id
+  role    = "roles/iam.securityReviewer"
   member  = "serviceAccount:${google_service_account.ci_plan.email}"
 }
 
