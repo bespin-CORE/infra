@@ -22,3 +22,48 @@ output "enable_cluster_resources" {
   description = "GKE 클러스터 의존 리소스 생성 여부 (Phase)"
   value       = var.enable_cluster_resources
 }
+
+# -----------------------------------------------------------------------------
+# modules/gcp/vpc
+# -----------------------------------------------------------------------------
+
+output "vpc_network_id" {
+  value = module.vpc.network_id
+}
+
+output "vpc_network_self_link" {
+  value = module.vpc.network_self_link
+}
+
+output "vpc_app_subnet_self_link" {
+  value = module.vpc.app_subnet_self_link
+}
+
+output "vpc_gke_pods_range_name" {
+  value = module.vpc.gke_pods_range_name
+}
+
+output "vpc_gke_services_range_name" {
+  value = module.vpc.gke_services_range_name
+}
+
+output "vpc_mgmt_subnet_cidr" {
+  value = module.vpc.mgmt_subnet_cidr
+}
+
+# AWS 로 넘길 값: envs/aws-prod tfvars 의 GCP PSA 대역 (RDS SG 3306·VPN 라우팅)
+output "vpc_psa_cidr" {
+  value = module.vpc.psa_cidr
+}
+
+output "vpc_psa_connection_id" {
+  value = module.vpc.psa_connection_id
+}
+
+output "vpc_mgmt_vm_name" {
+  value = module.vpc.mgmt_vm_name
+}
+
+output "vpc_mgmt_vm_zone" {
+  value = module.vpc.mgmt_vm_zone
+}
