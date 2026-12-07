@@ -47,7 +47,8 @@
 
 ### `main.tf`
 - **`module "naming"`**: `cloud`·`dr_role` 은 조건식으로 항상 `gcp`·`standby`. 조건식을 쓰는 이유는 `common_variables.tf` 에 `tflint-ignore` 를 달 수 없어서, 변수를 참조해 `terraform_unused_declarations` 경고를 피하기 위함입니다 (`bootstrap/gcp` 와 같은 패턴).
-- **`tier`·`part`**: 루트 값(기본 `cmn`·`network`)은 provider `default_labels` 에만 쓰이고, 모듈별 값은 모듈 호출 시 따로 넘깁니다 (4절).
+- **`default_labels` 범위**: `module.naming.default_labels` 에는 `project`·`env`·`cloud`·`dr_role`·`team`·`owner`·`cost_center`·`managed_by`·`part` 9개가 들어갑니다. `part` 는 루트 기본값(`network`)이고, **`tier`·`lifecycle` 은 들어가지 않습니다.**
+- **child module 책임**: 각 모듈은 리소스 `labels` 에 `tier`·`lifecycle`(`module.naming.tier_tags["<tier>"]`)과 모듈 `part` 를 직접 붙여야 합니다 (4절 라벨 규칙).
 
 ### `outputs.tf`
 | 출력 | 용도 |
@@ -99,8 +100,18 @@ make plan-gcp PHASE=2     # enable_cluster_resources=true  (GKE 생성·NEG 연�
 | `modules/gcp/db` | `db` | `data` | `vpc` 출력 사용 |
 | `modules/gcp/traffic` | `web` | `network` | 클러스터 의존 리소스는 `enable_cluster_resources` 로 감쌈 |
 
+### 리소스 라벨 규칙 (`part` 비용 집계)
+루트 provider `default_labels` 에는 `part = "network"`(루트 기본값)가 들어갑니다. 모듈이 리소스에 `tier_tags` 만 붙이면 `part` 키가 없으므로 provider 값이 그대로 붙어, **registry·iam·gke·db 리소스도 `cicd`·`k8s`·`data` 대신 모두 `network` 로 비용 집계**됩니다.
+
+그래서 모듈 안 리소스는 아래처럼 `part` 를 명시합니다. 리소스 `labels` 와 provider `default_labels` 의 키가 겹치면 **리소스 `labels` 값이 우선**하므로 모듈 `part` 로 덮어써집니다.
+
+```hcl
+labels = merge(module.naming.tier_tags["<tier>"], { part = var.part })
+# 예: registry → merge(module.naming.tier_tags["cmn"], { part = var.part })  # part = "cicd"
+```
+
 모듈을 붙일 때 지킬 것:
 1. 모듈 폴더에도 같은 `common_variables.tf` 를 두고, 모듈 `versions.tf` 는 `google ~> 8.9`.
-2. 모듈 안 naming 호출에도 `tier`·`part` 를 넘겨 tflint 미사용 변수 경고를 피함.
+2. 모듈 안 naming 호출에도 `tier`·`part` 를 넘겨 tflint 미사용 변수 경고를 피하고, 리소스 `labels` 는 위 규칙(`merge(tier_tags, { part = var.part })`)을 따름.
 3. 루트 호출 예시는 `main.tf` 의 [모듈 연결 위치] 주석 참고.
 4. `make check` 통과 후 `make plan-gcp PHASE=1` 로 destroy·replace 가 없는지 확인.

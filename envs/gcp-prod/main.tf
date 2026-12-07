@@ -12,8 +12,13 @@
 # - var.cloud·var.dr_role 을 조건식으로 참조하는 이유: 결과는 항상 "gcp"·"standby" 이지만,
 #   common_variables.tf 는 해시 동일 유지 파일이라 tflint-ignore 주석을 달 수 없으므로
 #   변수를 참조해 tflint terraform_unused_declarations 경고(→ CI 실패)를 피하기 위함 (bootstrap/gcp 와 동일)
-# - tier·part: 루트 기본값(cmn·network)만 provider default_labels 에 쓰임.
-#   모듈별 실제 값은 모듈 호출 시 따로 넘김 (아래 매핑표)
+# - default_labels 에 들어가는 것: project·env·cloud·dr_role·team·owner·cost_center·managed_by·part (9개)
+#   → part 는 루트 기본값("network")이 들어가고, tier·lifecycle 은 들어가지 않음
+#   → 각 child module 은 리소스 labels 에 tier·lifecycle 을 직접 붙여야 함 (module.naming.tier_tags["<tier>"])
+# - part 주의: 리소스 labels 에 part 가 없으면 provider default_labels 의 part="network" 가 붙어
+#   모듈 비용이 cicd·k8s·data 대신 network 로 집계됨 → 리소스 labels 에 part 도 명시
+#   규칙: labels = merge(module.naming.tier_tags["<tier>"], { part = var.part })
+#   (리소스 labels 와 provider default_labels 의 키가 겹치면 리소스 labels 값이 우선)
 module "naming" {
   source = "../../modules/naming"
 
@@ -61,6 +66,9 @@ module "naming" {
 #     part          = "cicd"
 #     # ... 모듈 전용 입력
 #   }
+#
+# - 모듈 안 리소스 라벨 예시 (tier·lifecycle + 모듈 part 를 리소스에 직접 부착):
+#     labels = merge(module.naming.tier_tags["cmn"], { part = var.part })
 #
 # - 클러스터가 있어야 하는 리소스(GKE NEG 연결 등)는 var.enable_cluster_resources 로 감쌈
 #   (PHASE=1: false, PHASE=2: true — Makefile 이 -var 로 넘김)
