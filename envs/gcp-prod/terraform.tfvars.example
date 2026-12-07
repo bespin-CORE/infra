@@ -1,0 +1,21 @@
+# =============================================================================
+# envs/gcp-prod — terraform.tfvars 예시 (값 구조 안내용)
+# - 사용법: 이 파일을 terraform.tfvars 로 복사한 뒤 프로젝트에 맞게 값을 고침
+# - 실제 terraform.tfvars 는 커밋 금지 (.gitignore 의 *.tfvars 로 차단, 이 .example 만 예외)
+# - 여기에는 실제 프로젝트 ID 같은 값을 넣지 않음 (플레이스홀더만 사용)
+# - 공통 라벨 변수(project·env·team 등)는 1단 tfvars(tfvars/common.tfvars) 또는
+#   common_variables.tf 기본값을 쓰므로 적지 않음
+# - [2단 tfvars] plan 시 Makefile 이 state 버킷에서 2개를 받아 씀
+#     1단: gs://<STATE_BUCKET>/tfvars/common.tfvars
+#     2단: gs://<STATE_BUCKET>/tfvars/gcp-prod/terraform.tfvars  ← 이 파일의 실제 값
+# - 후속 PR 에서 모듈을 붙이면 그 모듈 입력 값을 이 파일과 버킷 2단 tfvars 에 함께 추가
+# =============================================================================
+
+# 대상 GCP 프로젝트 ID (필수, 기본값 없음) — 실제 값은 버킷의 2단 tfvars 에만 둠
+gcp_project_id = "<GCP_PROJECT_ID>"
+
+# 리소스 리전 (서울) — bootstrap/gcp 와 같은 값
+gcp_region = "asia-northeast3"
+
+# [2-Phase] 클러스터 의존 리소스 — 평소에는 false 로 두고, make plan-gcp PHASE=1|2 가 덮어씀
+enable_cluster_resources = false
