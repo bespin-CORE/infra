@@ -33,3 +33,15 @@ enable_cluster_resources = false
 # vpc_mgmt_vm_zone           = null      # null = <gcp_region>-a
 # vpc_mgmt_vm_machine_type   = "e2-small"
 # vpc_mgmt_vm_desired_status = null      # null = 전원 상태를 Terraform 이 관리하지 않음
+
+# -----------------------------------------------------------------------------
+# modules/gcp/vpn — 2단계. 아래 두 값은 AWS apply 뒤에 채움 (PSK 는 커밋 금지, 버킷 tfvars 에만)
+# -----------------------------------------------------------------------------
+# vpn_gcp_router_asn = 65010
+# vpn_aws_asn        = 64512
+# vpn_aws_vpc_cidr   = "10.10.0.0/20"
+# vpn_aws_tunnels = [ # envs/aws-prod: terraform output -json vpn_tunnels_for_gcp
+#   { outside_ip = "<AWS 터널 a1 외부 IP>", vgw_inside_ip = "169.254.10.1", cgw_inside_ip = "169.254.10.2" },
+#   ...
+# ]
+# vpn_shared_secrets = ["<PSK a1>", "<PSK a2>", "<PSK b1>", "<PSK b2>"]

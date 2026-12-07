@@ -103,3 +103,37 @@ module "vpc" {
   mgmt_vm_machine_type   = var.vpc_mgmt_vm_machine_type
   mgmt_vm_desired_status = var.vpc_mgmt_vm_desired_status
 }
+
+# HA VPN ↔ AWS Site-to-Site VPN (BGP) — 담당 ① (part = network)
+# - 2단계: 게이트웨이·Cloud Router 먼저(비용 없음) → AWS 터널 정보(vpn_aws_tunnels)를 받으면 터널·BGP 생성
+# - 순서·값 전달은 modules/gcp/vpn/README.md
+module "vpn" {
+  source = "../../modules/gcp/vpn"
+
+  project       = var.project
+  env           = var.env
+  cloud         = module.naming.default_labels["cloud"]
+  dr_role       = module.naming.default_labels["dr_role"]
+  team          = var.team
+  owner         = var.owner
+  cost_center   = var.cost_center
+  managed_by    = var.managed_by
+  tier          = "cmn"
+  lifecycle_tag = var.lifecycle_tag
+  part          = "network"
+
+  gcp_region     = var.gcp_region
+  network_id     = module.vpc.network_id
+  gcp_router_asn = var.vpn_gcp_router_asn
+  aws_asn        = var.vpn_aws_asn
+  aws_vpc_cidr   = var.vpn_aws_vpc_cidr
+  aws_tunnels    = var.vpn_aws_tunnels
+  shared_secrets = var.vpn_shared_secrets
+
+  shared_secrets_version = var.vpn_shared_secrets_version
+
+  # PSA(Cloud SQL) 는 피어링 대역이라 ALL_SUBNETS 에 안 들어감 → 직접 광고해야 DMS 응답이 돌아옴
+  extra_advertised_ranges = [
+    { range = module.vpc.psa_cidr, description = "PSA (Cloud SQL, DMS)" },
+  ]
+}

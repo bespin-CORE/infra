@@ -67,3 +67,20 @@ output "vpc_mgmt_vm_name" {
 output "vpc_mgmt_vm_zone" {
   value = module.vpc.mgmt_vm_zone
 }
+
+# -----------------------------------------------------------------------------
+# modules/gcp/vpn
+# -----------------------------------------------------------------------------
+
+# AWS 로 넘길 값: envs/aws-prod 버킷 tfvars 의 vpn_gcp_interface_ips
+output "vpn_ha_vpn_interface_ips" {
+  value = module.vpn.ha_vpn_interface_ips
+}
+
+output "vpn_router_name" {
+  value = module.vpn.router_name
+}
+
+output "vpn_tunnel_names" {
+  value = module.vpn.tunnel_names
+}

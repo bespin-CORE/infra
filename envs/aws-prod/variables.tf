@@ -360,3 +360,50 @@ variable "edge_create_ops_dns" {
   type        = bool
   default     = false
 }
+
+# -----------------------------------------------------------------------------
+# modules/aws/vpn — GCP HA VPN 연결 (값 전달 순서는 modules/aws/vpn/README.md)
+# -----------------------------------------------------------------------------
+
+variable "vpn_amazon_side_asn" {
+  description = "VGW BGP ASN. envs/gcp-prod vpn_aws_asn 과 같은 값"
+  type        = number
+  default     = 64512
+}
+
+variable "vpn_gcp_router_asn" {
+  description = "GCP Cloud Router ASN. envs/gcp-prod vpn_gcp_router_asn 과 같은 값"
+  type        = number
+  default     = 65010
+}
+
+variable "vpn_connection_count" {
+  description = "VPN 연결 수. 2 = 터널 4개(권장), 1 = 터널 2개. envs/gcp-prod 의 vpn_aws_tunnels 개수와 맞춤"
+  type        = number
+  default     = 2
+}
+
+variable "vpn_gcp_interface_ips" {
+  description = "envs/gcp-prod 출력 vpn_ha_vpn_interface_ips (버킷 tfvars). 비우면 VGW 만 생성"
+  type        = list(string)
+  default     = []
+}
+
+variable "vpn_inside_cidrs" {
+  description = "터널 내부 BGP /30 4개 [a1, a2, b1, b2]. GCP 쪽은 AWS 출력(tunnels_for_gcp)으로 받음"
+  type        = list(string)
+  default     = ["169.254.10.0/30", "169.254.10.4/30", "169.254.11.0/30", "169.254.11.4/30"]
+}
+
+variable "vpn_preshared_keys" {
+  description = "터널별 PSK [a1, a2, b1, b2]. 버킷 tfvars 로만 전달 (커밋 금지). envs/gcp-prod vpn_shared_secrets 와 같은 값"
+  type        = list(string)
+  default     = []
+  sensitive   = true
+}
+
+variable "vpn_gcp_psa_cidr" {
+  description = "GCP PSA 대역 (envs/gcp-prod 출력 vpc_psa_cidr). RDS SG 3306 허용 출발지. null 이면 규칙 없음"
+  type        = string
+  default     = null
+}
