@@ -12,7 +12,7 @@ SHELL := /usr/bin/env bash
 
 # tfstate/tfvars 보관 버킷 (?= 이므로 환경변수·명령행으로 덮어쓰기 가능)
 AWS_STATE_BUCKET ?= vetcore-aws-prod-sec-cmn-s3-tfstate-kdt5aws2
-GCP_STATE_BUCKET ?= vetcore-gcp-prod-sec-cmn-gcs-tfstate
+GCP_STATE_BUCKET ?= vetcore-gcp-prod-sec-cmn-gcs-tfstate-kdt5aws2
 
 # 4 roots: bootstrap (per cloud) + one env root per cloud calling modules/<cloud>/*
 # 검증·tflint 대상 Terraform 루트 디렉터리 4개

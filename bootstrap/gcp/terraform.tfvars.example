@@ -1,0 +1,31 @@
+# =============================================================================
+# bootstrap/gcp — terraform.tfvars 예시 (값 구조 안내용)
+# - 사용법: 이 파일을 terraform.tfvars 로 복사한 뒤 프로젝트에 맞게 값을 고침
+# - 실제 terraform.tfvars 는 커밋 금지 (.gitignore 의 *.tfvars 로 차단, 이 .example 만 예외)
+# - 여기에는 실제 프로젝트 ID·SA 이메일 같은 값을 넣지 않음 (플레이스홀더만 사용)
+# - 공통 라벨 변수(project·env·team 등)는 1단 tfvars(tfvars/common.tfvars) 또는
+#   common_variables.tf 기본값을 쓰므로 적지 않음
+# - [2단 tfvars] plan 시 Makefile 이 state 버킷에서 2개를 받아 씀
+#     1단: gs://<STATE_BUCKET>/tfvars/common.tfvars
+#     2단: gs://<STATE_BUCKET>/tfvars/bootstrap-gcp/terraform.tfvars  ← 이 파일의 실제 값
+# =============================================================================
+
+# 대상 GCP 프로젝트 ID (필수, 기본값 없음) — 실제 값은 버킷의 2단 tfvars 에만 둠
+gcp_project_id = "<GCP_PROJECT_ID>"
+
+# 리소스·state 버킷 리전 (서울)
+gcp_region = "asia-northeast3"
+
+# state 버킷 이름 충돌 시에만 넣는 추가 접미사 — 기본은 빈 값("")
+# - modules/naming 의 tfstate_gcs 이름에 이미 "-kdt5aws2" 가 붙어 있으므로 비워 두면 그대로 씀
+# - 여기에 "kdt5aws2" 를 또 넣으면 "-kdt5aws2-kdt5aws2" 처럼 접미사가 두 번 붙으므로 비워 둠
+# - 기존 이름이 실제로 전역 충돌할 때만 다른 값(예: "02")을 넣어 사용
+state_bucket_suffix = ""
+
+# WIF 로 읽기 전용 plan SA 를 가장할 수 있는 GitHub 조직/레포
+github_org      = "bespin-CORE"
+infra_repo_name = "infra"
+
+# WIF Provider 조건에 쓰는 조직 불변 숫자 ID (조직 이름 변경·재등록에도 안전)
+# - 확인: gh api orgs/<github_org> --jq .id  (bespin-CORE = 327725381, 기본값과 같으면 생략 가능)
+github_org_id = "327725381"
