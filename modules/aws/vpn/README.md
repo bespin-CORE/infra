@@ -9,10 +9,11 @@ AWS Site-to-Site VPN ↔ GCP HA VPN (BGP). 담당 ① (`part = network`).
 | --- | --- | --- | --- |
 | 가상 프라이빗 게이트웨이 | `aws_vpn_gateway` (VPC 연결, ASN `64512`) | `pri-cmn-vgw` | 항상 (비용 없음) |
 | 라우트 전파 | VGW → `propagation_route_table_ids` (루트에서 DB + app 2a·2c) | — | 항상 |
-| 고객 게이트웨이 2개 | GCP HA VPN 인터페이스 0·1 IP, BGP ASN `65010` | `pri-cmn-cgw-gcp-{a,b}` | `gcp_interface_ips` 입력 후 |
-| VPN 연결 2개 (터널 4개) | BGP, IKEv2, 터널 내부 `/30`·PSK 지정 | `pri-cmn-vpn-gcp-{a,b}` | `gcp_interface_ips` 입력 후 (시간당 과금) |
+| 고객 게이트웨이 1개 | GCP HA VPN 인터페이스 0 IP, BGP ASN `65010` | `pri-cmn-cgw-gcp-a` | `gcp_interface_ips` 입력 후 |
+| VPN 연결 1개 (터널 2개) | BGP, IKEv2, 터널 내부 `/30`·PSK 지정 | `pri-cmn-vpn-gcp-a` | `gcp_interface_ips` 입력 후 (시간당 과금) |
 
-`connection_count = 1`이면 연결 a 하나(터널 2개, 99.9%)만 만듭니다. 기본은 2(터널 4개, 99.99%).
+현재 설정은 `vpn_connection_count = 1`(터널 2개, 12/8 팀 결정)입니다. GCP HA VPN 인터페이스 0 만 쓰므로 GCP 쪽 99.99% SLA 구성은 아닙니다.
+`2`로 바꾸면 고객 게이트웨이·연결 b(`-b`, 인터페이스 1)가 더해져 터널 4개(GCP 의 99.99% SLA 구성)가 됩니다. 이때 GCP 외부 게이트웨이가 교체되고 터널도 다시 만들어집니다.
 
 ## 루트(`envs/aws-prod`)에서 같이 바뀌는 것
 
@@ -26,9 +27,9 @@ AWS Site-to-Site VPN ↔ GCP HA VPN (BGP). 담당 ① (`part = network`).
 | 변수 | 값 | 비고 |
 | --- | --- | --- |
 | `vpn_gcp_interface_ips` | GCP 출력 `vpn_ha_vpn_interface_ips` | 비우면 VGW 만 |
-| `vpn_preshared_keys` | PSK 4개 `[a1, a2, b1, b2]` | **커밋 금지**, GCP `vpn_shared_secrets`와 같은 값 |
+| `vpn_preshared_keys` | PSK 2개 `[a1, a2]` (연결 2개면 4개 `[a1, a2, b1, b2]`) | **커밋 금지**, GCP `vpn_shared_secrets`와 같은 값 |
 | `vpn_gcp_psa_cidr` | `"10.30.0.0/20"` | RDS SG 규칙 |
-| `vpn_inside_cidrs` | 기본 `169.254.10.0/30`, `.10.4/30`, `.11.0/30`, `.11.4/30` | AWS 예약 /30(169.254.0.0/30~169.254.5.0/30, 169.254.169.252/30) 불가 |
+| `vpn_inside_cidrs` | 기본 `169.254.10.0/30`, `.10.4/30`, `.11.0/30`, `.11.4/30` (연결 1개면 앞 2개만 사용) | AWS 예약 /30(169.254.0.0/30~169.254.5.0/30, 169.254.169.252/30) 불가 |
 
 GCP 로 넘길 값: `terraform output -json vpn_tunnels_for_gcp` → GCP 버킷 tfvars `vpn_aws_tunnels` (PSK 는 들어 있지 않음).
 
