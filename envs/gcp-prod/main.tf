@@ -40,7 +40,7 @@ module "naming" {
 #
 #   모듈                    tier   part      담당·비고
 #   ----------------------  -----  --------  ------------------------------------------------
-#   modules/gcp/registry    cmn    cicd      PR 2 (이 PR 머지 후). wif_pool_name = bootstrap/gcp 출력
+#   modules/gcp/registry    cmn    cicd      ✅ 연결됨. wif_pool_name = bootstrap/gcp 출력
 #   modules/gcp/vpc         cmn    network   VPC·서브넷·PSA·Cloud NAT·방화벽
 #   modules/gcp/vpn         cmn    network   HA VPN ↔ AWS (vpc 출력 사용)
 #   modules/gcp/iam         cmn    k8s       GKE 노드·ESO·Grafana SA
@@ -73,6 +73,33 @@ module "naming" {
 # - 클러스터가 있어야 하는 리소스(GKE NEG 연결 등)는 var.enable_cluster_resources 로 감쌈
 #   (PHASE=1: false, PHASE=2: true — Makefile 이 -var 로 넘김)
 # =============================================================================
+
+# 컨테이너 이미지 저장소(Artifact Registry) + bespin-CORE/app CI push SA(WIF) — CI/CD 담당 (part = cicd)
+# - cloud·dr_role 은 조건식으로 gcp·standby 고정 (naming 모듈 호출과 같은 tflint-safe 패턴)
+# - wif_pool_name 은 bootstrap/gcp 출력값 → 2단 tfvars 로만 전달 (프로젝트 번호 포함, 커밋 금지)
+# - 레포지토리는 prevent_destroy = true (modules/gcp/registry/README.md "삭제 보호")
+module "registry" {
+  source = "../../modules/gcp/registry"
+
+  project       = var.project
+  env           = var.env
+  cloud         = var.cloud == "gcp" ? var.cloud : "gcp"
+  dr_role       = var.dr_role == "standby" ? var.dr_role : "standby"
+  team          = var.team
+  owner         = var.owner
+  cost_center   = var.cost_center
+  managed_by    = var.managed_by
+  tier          = "cmn"
+  lifecycle_tag = var.lifecycle_tag
+  part          = "cicd"
+
+  gcp_project_id   = var.gcp_project_id
+  gcp_region       = var.gcp_region
+  wif_pool_name    = var.wif_pool_name
+  github_org       = var.github_org
+  app_repo_name    = var.app_repo_name
+  keep_image_count = var.registry_keep_image_count
+}
 
 # 네트워크(VPC·서브넷·PSA·Cloud NAT·방화벽·관리 VM) — 담당 ① (part = network)
 module "vpc" {

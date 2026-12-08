@@ -29,6 +29,38 @@ variable "enable_cluster_resources" {
 }
 
 # -----------------------------------------------------------------------------
+# modules/gcp/registry — Artifact Registry·ci-push SA (설명: modules/gcp/registry/README.md)
+# -----------------------------------------------------------------------------
+
+# bootstrap/gcp 출력 wif_pool_name (projects/<GCP_PROJECT_NUMBER>/locations/global/workloadIdentityPools/<pool_id>)
+# - 필수·기본값 없음: 프로젝트 번호가 들어가므로 2단 tfvars 로만 전달
+variable "wif_pool_name" {
+  description = "GitHub Actions Workload Identity Pool 전체 리소스 이름 (bootstrap/gcp 출력 wif_pool_name)"
+  type        = string
+}
+
+# ci-push SA 가장을 허용할 GitHub 조직 (bootstrap/gcp github_org 와 같은 값)
+variable "github_org" {
+  description = "ci-push SA 가장을 허용할 GitHub 조직 이름"
+  type        = string
+  default     = "bespin-CORE"
+}
+
+# 이미지를 push 하는 앱 레포 이름 (<github_org>/<app_repo_name> 만 가장 가능)
+variable "app_repo_name" {
+  description = "ci-push SA 가장을 허용할 앱 레포 이름"
+  type        = string
+  default     = "app"
+}
+
+# 이미지별 보존할 최신 버전 수 (나머지는 cleanup 정책이 삭제). 줄이면 롤백 가능 이미지도 줄어듦
+variable "registry_keep_image_count" {
+  description = "Artifact Registry 이미지(패키지)별 보존할 최신 버전 수"
+  type        = number
+  default     = 20
+}
+
+# -----------------------------------------------------------------------------
 # modules/gcp/vpc (vpc_ 접두사) — 대역 계획: modules/gcp/vpc/README.md "CIDR"
 # -----------------------------------------------------------------------------
 
