@@ -35,15 +35,19 @@ resource "google_sql_database_instance" "standby" {
       allocated_ip_range = var.psa_connection_id != "" ? local.names.psa : null
     }
 
-    # 복제본 동안은 끔. 승격 직후 backup_enabled = true 로 apply (DB 규칙 7장, 전환 순서 5번)
-    backup_configuration {
-      enabled                        = var.backup_enabled
-      binary_log_enabled             = var.backup_enabled
-      transaction_log_retention_days = var.backup_enabled ? var.backup_retention_days : null
+    # 백업 블록은 backup_enabled = true 일 때만 넣음 (승격 직후 apply, DB 규칙 7장, 전환 순서 5번)
+    # - DMS 가 복제 중 대상의 백업·PITR 설정을 기본값으로 바꿈. 블록을 고정해 두면 다른 팀원의 apply 가 복제 중인 인스턴스를 되돌림
+    # - backup_configuration 은 provider 에서 Optional + Computed → 블록이 없으면 실제 값과 달라도 차이로 보지 않음
+    # - ignore_changes 는 변수로 켜고 끌 수 없어 승격 후 백업을 켤 수 없게 되므로 쓰지 않음
+    # - 한 번 켠 뒤 false 로 바꿔도 꺼지지 않음 (승격 후에만 true 로 바꾸므로 문제없음)
+    dynamic "backup_configuration" {
+      for_each = var.backup_enabled ? [1] : []
+      content {
+        enabled                        = true
+        binary_log_enabled             = true
+        transaction_log_retention_days = var.backup_retention_days
 
-      dynamic "backup_retention_settings" {
-        for_each = var.backup_enabled ? [1] : []
-        content {
+        backup_retention_settings {
           retained_backups = var.backup_retention_days
         }
       }

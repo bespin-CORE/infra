@@ -39,7 +39,7 @@ variable "deletion_protection" {
 }
 
 variable "backup_enabled" {
-  description = "자동 백업 + PITR(binlog). 복제본 동안은 false, 승격 직후 true 로 바꿔 apply (DB 규칙 7장 GCP 운영 중 백업)"
+  description = "자동 백업 + PITR(binlog). 복제본 동안은 false(백업 설정을 관리하지 않음, DMS 가 바꿈), 승격 직후 true 로 바꿔 apply (DB 규칙 7장 GCP 운영 중 백업)"
   type        = bool
   default     = false
 }
