@@ -24,6 +24,25 @@ output "enable_cluster_resources" {
 }
 
 # -----------------------------------------------------------------------------
+# modules/gcp/registry — bespin-CORE/app CI 설정값 (실제 값은 프로젝트 ID 포함 → PR·이슈에 붙이지 않음)
+# -----------------------------------------------------------------------------
+
+# 레포지토리 ID
+output "registry_repository_id" {
+  value = module.registry.repository_id
+}
+
+# 이미지 경로 접두사 → app CI 의 이미지 이름, GKE 매니페스트 image 값
+output "registry_repository_url" {
+  value = module.registry.repository_url
+}
+
+# app CI google-github-actions/auth 의 service_account 값
+output "registry_ci_push_sa_email" {
+  value = module.registry.ci_push_sa_email
+}
+
+# -----------------------------------------------------------------------------
 # modules/gcp/vpc
 # -----------------------------------------------------------------------------
 

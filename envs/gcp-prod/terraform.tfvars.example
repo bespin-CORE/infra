@@ -21,6 +21,17 @@ gcp_region = "asia-northeast3"
 enable_cluster_resources = false
 
 # -----------------------------------------------------------------------------
+# modules/gcp/registry — Artifact Registry·ci-push SA
+# -----------------------------------------------------------------------------
+# (필수) bootstrap/gcp 출력 wif_pool_name 값 — 프로젝트 "번호" 포함, 실제 값은 버킷 2단 tfvars 에만
+#   확인: terraform -chdir=bootstrap/gcp output -raw wif_pool_name
+wif_pool_name = "projects/<GCP_PROJECT_NUMBER>/locations/global/workloadIdentityPools/<WIF_POOL_ID>"
+
+# (선택) 기본값과 같으면 생략 가능
+# github_org                = "bespin-CORE" # ci-push SA 가장 허용 조직
+# app_repo_name             = "app"         # ci-push SA 가장 허용 레포 (<github_org>/<app_repo_name>)
+
+# -----------------------------------------------------------------------------
 # modules/gcp/vpc — 기본값(아래)과 같으면 생략 가능
 # -----------------------------------------------------------------------------
 # vpc_app_subnet_cidr   = "10.20.0.0/22"
