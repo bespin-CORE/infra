@@ -361,6 +361,18 @@ variable "edge_create_ops_dns" {
   default     = false
 }
 
+variable "edge_enable_waf" {
+  description = "CloudFront WAF(us-east-1) 생성 여부. 로그는 traffic 의 aws-waf-logs-* 버킷"
+  type        = bool
+  default     = true
+}
+
+variable "edge_waf_mode" {
+  description = "WAF 모드. count: 집계·로그만 (오탐 확인), block: 차단. 로그로 오탐을 확인한 뒤 block 으로 전환"
+  type        = string
+  default     = "count"
+}
+
 # -----------------------------------------------------------------------------
 # modules/aws/vpn — GCP HA VPN 연결 (값 전달 순서는 modules/aws/vpn/README.md)
 # -----------------------------------------------------------------------------
