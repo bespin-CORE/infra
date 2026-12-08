@@ -72,15 +72,21 @@ PSA 대역 이름은 입력으로 받지 않고 naming 값(`vetcore-gcp-prod-sec
 변수 이름은 `envs/gcp-prod` 루트 기준 (버킷 tfvars 에 적는 이름). 모듈 입력 이름(`enable_dms` 등)을 tfvars 에 적으면 경고만 나고 무시됨.
 
 1. `db_enable_dms = false` 로 apply → Cloud SQL 생성
-2. root 계정 생성 (Terraform state 에 남기지 않음). Terraform 이 인스턴스를 만들 때 비밀번호 없는 기본 `'root'@'%'` 를 지우므로 `set-password` 가 아니라 `create`
-   `gcloud sql users create root --host=% --instance=<instance_name> --prompt-for-password`
+2. root 계정 생성 (Terraform state 에 남기지 않음). Terraform 이 인스턴스를 만들 때 비밀번호 없는 기본 `'root'@'%'` 를 지우므로 먼저 `create`
+   - `users create` 에는 `--prompt-for-password` 가 없음 (`--password=값` 은 셸 히스토리에 남음) → 계정만 만들고 바로 `set-password` 로 프롬프트 입력
+
+   ```bash
+   gcloud sql users create root --host=% --instance=<instance_name>
+   gcloud sql users set-password root --host=% --instance=<instance_name> --prompt-for-password
+   ```
 3. 복제 계정(`vetcore_repl`) 비밀번호를 Secret Manager `vetcore-prod-db-repl` 에 등록 (콘솔 → 새 버전). Terraform·tfvars·`TF_VAR_` 로 넘기지 않음
    `db_enable_dms = true`, `db_rds_source_host = "<RDS 엔드포인트>"` → apply (작업은 `NOT_STARTED`). 값이 없으면 plan 이 시크릿 읽기에서 실패함
 4. 작업 검증: `gcloud database-migration migration-jobs verify <job> --region=asia-northeast3`
 5. `db_dms_desired_state = "RUNNING"` → apply → **상태가 실제로 바뀌었는지 조회로 확인** (DMS 가 요청을 조용히 무시한 적 있음, PoC)
    `gcloud database-migration migration-jobs describe <job> --region=asia-northeast3 --format='value(state,phase)'`
    - 대상 강등이 안 되고 멈추면: `gcloud database-migration migration-jobs demote-destination <job> --region=...` 후 다시 시작
-6. CDC 진입 후 앱 계정 생성 (복제 시작 중에는 409): `gcloud sql users create vetcore_app --host=% --instance=<instance_name> --prompt-for-password` → GCP Secret Manager 값 등록
+6. CDC 진입 후 앱 계정 생성 (복제 시작 중에는 409). 2번과 같이 만들고 바로 프롬프트로 비밀번호 설정 → GCP Secret Manager 값 등록
+   `gcloud sql users create vetcore_app --host=% --instance=<instance_name>` → `gcloud sql users set-password vetcore_app --host=% --instance=<instance_name> --prompt-for-password`
 7. **강등 후 `terraform plan` = 변경 없음** 확인
 
 ## 승격 후 (DR 전환, DB 규칙 9장 5번)
@@ -90,7 +96,7 @@ PSA 대역 이름은 입력으로 받지 않고 naming 값(`vetcore-gcp-prod-sec
 1. 버킷 tfvars(`gs://<STATE_BUCKET>/tfvars/gcp-prod/terraform.tfvars`) 세 줄 변경 → 업로드 (`envs/gcp-prod` README "2단 tfvars 업로드")
 
    ```hcl
-   db_enable_dms     = false              # 끝난 DMS 작업·연결 프로필 정리. AWS 값(복제 계정 비밀번호·RDS 주소)이 더는 필요 없음
+   db_enable_dms     = false              # 끝난 DMS 작업·연결 프로필 정리 (이유는 아래)
    db_backup_enabled = true               # 자동 백업 + PITR 7일
    db_cloudsql_tier  = "db-custom-2-8192" # 운영 RDS(db.m6i.large, 2 vCPU·8GB)와 같은 사양으로 키움
    ```
