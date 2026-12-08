@@ -63,14 +63,19 @@ locals {
   }
 
   # 503 공지 페이지 (modules/aws/traffic 의 notice 버킷, us-east-1). 버킷이 없으면 공지 연결 생략
-  has_notice            = var.notice_bucket_name != null
-  notice_bucket_domain  = local.has_notice ? "${var.notice_bucket_name}.s3.us-east-1.amazonaws.com" : null
-  notice_object_key     = "notice/index.html"
-  notice_response_codes = [500, 502, 503, 504]
+  has_notice           = var.notice_bucket_name != null
+  notice_bucket_domain = local.has_notice ? "${var.notice_bucket_name}.s3.us-east-1.amazonaws.com" : null
+  notice_object_key    = "notice/index.html"
+  # 5xx 코드 → 공지 페이지 캐시 시간(초). 순간 오류(500·502·503)는 1초 → 뒤쪽이 회복되면 바로 정상 응답.
+  # 타임아웃(504)은 10초 → 진짜 장애 때 요청마다 오리진 대기(읽기 최대 30초)를 되풀이하지 않음 (결정 Q46)
+  notice_error_ttl = { "500" = 1, "502" = 1, "503" = 1, "504" = 10 }
 
   # CloudFront origin ID (배포 안에서만 쓰는 이름)
   cf_origin_alb    = "vetcore-web-alb"
   cf_origin_notice = "vetcore-notice-s3"
+
+  # /resources/* 캐시 정책 이름. naming 모듈에 cache policy 항목이 없어 prefix + 접미사로 조합
+  cf_static_cache_policy = "${module.naming.prefix}-pub-web-cp-static"
 
   # 운영 도구 내부 진입 (ops.tf). naming tier 에 ops 가 없어 cmn + 접미사 -ops 로 조합
   ops_domain   = "${var.ops_subdomain}.${var.domain_name}" # ops.bespin-core.cloud
