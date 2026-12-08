@@ -68,8 +68,8 @@ PSA 대역 이름은 입력으로 받지 않고 naming 값(`vetcore-gcp-prod-sec
 변수 이름은 `envs/gcp-prod` 루트 기준 (버킷 tfvars 에 적는 이름). 모듈 입력 이름(`enable_dms` 등)을 tfvars 에 적으면 경고만 나고 무시됨.
 
 1. `db_enable_dms = false` 로 apply → Cloud SQL 생성
-2. root 비밀번호 설정 (Terraform state 에 남기지 않음)
-   `gcloud sql users set-password root --host=% --instance=<instance_name> --prompt-for-password`
+2. root 계정 생성 (Terraform state 에 남기지 않음). Terraform 이 인스턴스를 만들 때 비밀번호 없는 기본 `'root'@'%'` 를 지우므로 `set-password` 가 아니라 `create`
+   `gcloud sql users create root --host=% --instance=<instance_name> --prompt-for-password`
 3. 복제 계정(`vetcore_repl`) 비밀번호를 Secret Manager `vetcore-prod-db-repl` 에 등록 (콘솔 → 새 버전). Terraform·tfvars·`TF_VAR_` 로 넘기지 않음
    `db_enable_dms = true`, `db_rds_source_host = "<RDS 엔드포인트>"` → apply (작업은 `NOT_STARTED`). 값이 없으면 plan 이 시크릿 읽기에서 실패함
 4. 작업 검증: `gcloud database-migration migration-jobs verify <job> --region=asia-northeast3`

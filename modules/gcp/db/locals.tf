@@ -29,7 +29,8 @@ locals {
     psa         = local.n.gcp_psa                     # modules/gcp/vpc 가 같은 naming 값으로 만든 PSA 대역
   }
 
-  # 리소스별 라벨. 공통 9개는 루트 provider default_labels 가 붙이고, 여기서는 tier·lifecycle·part 를 덮어씀
+  # 리소스별 라벨. 공통 9개는 루트 provider default_labels 가 최상위 labels 필드에 붙이고, 여기서는 tier·lifecycle·part 를 덮어씀
+  # Cloud SQL 은 최상위 labels 가 없고 settings.user_labels 라 default_labels 가 안 붙음 → main.tf 에서 공통 라벨을 직접 merge
   # 루트에서 tier = "db", part = "data" 로 전달
   labels = {
     tier      = var.tier

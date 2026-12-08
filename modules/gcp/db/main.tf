@@ -24,7 +24,8 @@ resource "google_sql_database_instance" "standby" {
     # 콘솔·API 삭제도 막음 (DB 규칙 7장)
     deletion_protection_enabled = var.deletion_protection
 
-    user_labels = local.labels
+    # provider default_labels 가 user_labels 에는 안 붙으므로 공통 9개를 직접 넣음
+    user_labels = merge(module.naming.default_labels, local.labels)
 
     # 사설 IP만. Cloud SQL 은 Google 관리 VPC 의 PSA 대역에 생김 (DB 규칙 2장)
     # psa_connection_id 를 참조해 PSA 연결 → Cloud SQL 생성 순서를 만듦 (대역 이름은 naming 값)
