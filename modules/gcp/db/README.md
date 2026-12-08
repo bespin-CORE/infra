@@ -56,6 +56,8 @@ module "db" {
   rds_source_host             = var.db_rds_source_host     # tfvars (AWS state 를 읽지 않음)
   dms_source_password         = var.db_dms_source_password # TF_VAR_db_dms_source_password
   migration_job_desired_state = var.db_dms_desired_state
+  backup_enabled              = var.db_backup_enabled      # 승격 후 true
+  deletion_protection         = var.db_deletion_protection # 기본 true
 }
 ```
 
@@ -63,12 +65,14 @@ PSA 대역 이름은 입력으로 받지 않고 naming 값(`vetcore-gcp-prod-sec
 
 ## 구축 순서
 
-1. `enable_dms = false` 로 apply → Cloud SQL 생성
+변수 이름은 `envs/gcp-prod` 루트 기준 (버킷 tfvars 에 적는 이름). 모듈 입력 이름(`enable_dms` 등)을 tfvars 에 적으면 경고만 나고 무시됨.
+
+1. `db_enable_dms = false` 로 apply → Cloud SQL 생성
 2. root 비밀번호 설정 (Terraform state 에 남기지 않음)
    `gcloud sql users set-password root --host=% --instance=<instance_name> --prompt-for-password`
-3. `enable_dms = true`, `export TF_VAR_db_dms_source_password=...` (envs/gcp-prod 기준) → apply (작업은 `NOT_STARTED`)
+3. `db_enable_dms = true`, `db_rds_source_host = "<RDS 엔드포인트>"`, `export TF_VAR_db_dms_source_password=...` → apply (작업은 `NOT_STARTED`)
 4. 작업 검증: `gcloud database-migration migration-jobs verify <job> --region=asia-northeast3`
-5. `migration_job_desired_state = "RUNNING"` → apply → **상태가 실제로 바뀌었는지 조회로 확인** (DMS 가 요청을 조용히 무시한 적 있음, PoC)
+5. `db_dms_desired_state = "RUNNING"` → apply → **상태가 실제로 바뀌었는지 조회로 확인** (DMS 가 요청을 조용히 무시한 적 있음, PoC)
    `gcloud database-migration migration-jobs describe <job> --region=asia-northeast3 --format='value(state,phase)'`
    - 대상 강등이 안 되고 멈추면: `gcloud database-migration migration-jobs demote-destination <job> --region=...` 후 다시 시작
 6. CDC 진입 후 앱 계정 생성 (복제 시작 중에는 409): `gcloud sql users create vetcore_app --host=% --instance=<instance_name> --prompt-for-password` → GCP Secret Manager 값 등록
@@ -81,8 +85,8 @@ PSA 대역 이름은 입력으로 받지 않고 naming 값(`vetcore-gcp-prod-sec
 1. tfvars 두 줄 변경
 
    ```hcl
-   enable_dms     = false # 끝난 DMS 작업·연결 프로필 정리. AWS 값(복제 계정 비밀번호·RDS 주소)이 더는 필요 없음
-   backup_enabled = true  # 자동 백업 + PITR 7일
+   db_enable_dms     = false # 끝난 DMS 작업·연결 프로필 정리. AWS 값(복제 계정 비밀번호·RDS 주소)이 더는 필요 없음
+   db_backup_enabled = true  # 자동 백업 + PITR 7일
    ```
 
 2. `terraform plan` 이 아래와 같은지 확인. 이 밖의 변경(특히 Cloud SQL 교체·삭제)이 보이면 apply 하지 않음
@@ -92,8 +96,8 @@ PSA 대역 이름은 입력으로 받지 않고 naming 값(`vetcore-gcp-prod-sec
 4. 켜졌는지 확인 → `True True`
    `gcloud sql instances describe <instance_name> --format='value(settings.backupConfiguration.enabled,settings.backupConfiguration.binaryLogEnabled)'`
 
-- `enable_dms = false` 를 같이 바꾸는 이유
-  - `true` 로 두면 변수 검증이 `dms_source_password`·`rds_source_host` 를 요구함. 비밀번호는 AWS Secrets Manager(`vetcore/prod/db/repl`)에만 있어 서울 리전 장애 중에는 꺼낼 수 없음
+- `db_enable_dms = false` 를 같이 바꾸는 이유
+  - `true` 로 두면 모듈 변수 검증이 `dms_source_password`·`rds_source_host` 를 요구함. 비밀번호는 AWS Secrets Manager(`vetcore/prod/db/repl`)에만 있어 서울 리전 장애 중에는 꺼낼 수 없음
   - 승격으로 작업 상태는 `COMPLETED` 인데 코드에는 `desired_state = "RUNNING"` 이 남아 차이가 생김
 - 연결 프로필을 지워도 Cloud SQL 은 지워지지 않음 (삭제 보호 2중)
 - 전제: GCP state 가 GCS 에 있어야 함 (AWS 장애 중에도 state 읽기·잠금). 장애 중 apply 할 사람·환경은 런북에 미리 정함
@@ -101,7 +105,8 @@ PSA 대역 이름은 입력으로 받지 않고 naming 값(`vetcore-gcp-prod-sec
 
 ## 주의
 
-- **DMS 원본 프로필 비밀번호가 state 에 평문으로 남음** (provider 에 write-only 필드 없음). state 버킷 접근 권한을 좁게 유지. 비밀번호를 바꾸면 RDS 와 `TF_VAR_` 값을 함께 바꾸고 apply
+- **DMS 원본 프로필 비밀번호가 state 에 평문으로 남음** (provider 에 write-only 필드 없음). state 버킷 접근 권한을 좁게 유지
+- **CDC 중에는 복제 계정(`vetcore_repl`) 비밀번호를 바꾸지 않음**. provider 에서 `mysql.password` 가 ForceNew 라 `TF_VAR_` 값만 바꿔도 원본 프로필이 삭제 후 재생성됨 (작업이 쓰는 중이라 apply 실패 또는 복제 중단). 꼭 바꿔야 하면 작업 중지 → 프로필·작업 재생성 절차로 진행 (이전 작업 대상은 비어 있어야 하므로 새 Cloud SQL 필요)
 - `ignore_changes` 의 복제 관련 항목(`master_instance_name`, `replica_configuration`, `instance_type`)은 DMS 강등·승격 때문에 둠. 다른 팀원이 `envs/gcp-prod` 를 apply 해도 복제본을 건드리지 않게 하기 위함
 - 복제 중에는 이 인스턴스의 `cloudsql_tier` 등 사양을 바꾸지 않음 (재시작). 사양은 DMS 시작 전에 확정
 - Cloud SQL 이름은 삭제 후 약 1주일 재사용할 수 없음

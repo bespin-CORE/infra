@@ -175,3 +175,17 @@ variable "db_dms_desired_state" {
   type        = string
   default     = "NOT_STARTED"
 }
+
+# 복제본(DMS 대상) 동안 false. DMS 승격 직후 db_enable_dms = false 와 함께 true 로 바꿔 apply (모듈 README "승격 후")
+variable "db_backup_enabled" {
+  description = "Cloud SQL 자동 백업 + PITR"
+  type        = bool
+  default     = false
+}
+
+# 팀 규칙상 true. Cloud SQL 을 지울 때만 false 로 apply 한 뒤 destroy
+variable "db_deletion_protection" {
+  description = "Cloud SQL 삭제 보호 (Terraform + GCP API 양쪽)"
+  type        = bool
+  default     = true
+}

@@ -54,3 +54,4 @@ enable_cluster_resources = false
 # db_enable_dms        = false              # VPN·RDS SG(PSA 대역)·복제 계정 준비 후 true
 # db_rds_source_host   = "<RDS 엔드포인트>"
 # db_dms_desired_state = "NOT_STARTED"      # verify 통과 후 "RUNNING"
+# db_backup_enabled    = false              # DMS 승격 직후 true (db_enable_dms = false 와 같이)
