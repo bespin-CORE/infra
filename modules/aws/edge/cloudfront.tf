@@ -137,14 +137,14 @@ resource "aws_cloudfront_distribution" "main" {
 
   tags = merge(local.tags, { Name = local.names["cloudfront"] })
 
-  # ALB 5xx → 503 공지 페이지
+  # ALB 5xx → 503 공지 페이지. 캐시 시간은 코드별 (locals.notice_error_ttl)
   dynamic "custom_error_response" {
-    for_each = local.has_notice ? local.notice_response_codes : []
+    for_each = local.has_notice ? local.notice_error_ttl : {}
     content {
-      error_code            = custom_error_response.value
+      error_code            = tonumber(custom_error_response.key)
       response_code         = 503
       response_page_path    = "/${local.notice_object_key}"
-      error_caching_min_ttl = 10
+      error_caching_min_ttl = custom_error_response.value
     }
   }
 
@@ -173,6 +173,18 @@ resource "aws_cloudfront_distribution" "main" {
     }
   }
 
+  # 정적 파일 (nginx 가 Cache-Control max-age=43200 으로 줌) → 엣지에서 캐시해 오리진(ALB→WEB→WAS) 부하를 줄임
+  # HTML·API 는 세션·CSRF·잔여 정원 때문에 캐시하지 않음 (default_cache_behavior 의 CachingDisabled 유지)
+  ordered_cache_behavior {
+    path_pattern           = "/resources/*"
+    target_origin_id       = local.cf_origin_alb
+    allowed_methods        = ["GET", "HEAD"]
+    cached_methods         = ["GET", "HEAD"]
+    cache_policy_id        = aws_cloudfront_cache_policy.static[0].id
+    compress               = true
+    viewer_protocol_policy = "redirect-to-https"
+  }
+
   origin {
     origin_id           = local.cf_origin_alb
     domain_name         = data.aws_lb.web[0].dns_name
@@ -182,7 +194,9 @@ resource "aws_cloudfront_distribution" "main" {
     vpc_origin_config {
       vpc_origin_id            = aws_cloudfront_vpc_origin.alb[0].id
       origin_keepalive_timeout = 5
-      origin_read_timeout      = 30
+      # 타임아웃 순서 유지: nginx proxy_read_timeout 25초 < 여기 30초 < ALB idle 60초
+      # (nginx 가 더 길면 CloudFront 가 먼저 끊어 ALB 460 이 남. gitops/overlays/aws-prod/README.md 참고)
+      origin_read_timeout = 30
     }
   }
 
@@ -208,6 +222,37 @@ resource "aws_cloudfront_distribution" "main" {
     acm_certificate_arn      = aws_acm_certificate_validation.cf.certificate_arn # 검증 완료 후 연결
     ssl_support_method       = "sni-only"
     minimum_protocol_version = "TLSv1.2_2021"
+  }
+}
+
+# /resources/* 캐시 정책. 관리형 CachingOptimized 를 쓰지 않는 이유:
+# ALB 오리진은 Host 헤더가 있어야 인증서 검증이 됨(없으면 502). Host 를 넘기려고 관리형 AllViewer 요청 정책을 붙이면
+# 쿠키까지 오리진으로 감 → Host·쿼리만 캐시 키(= 오리진 전달)에 넣고 쿠키는 빼서 사용자별 응답이 캐시에 섞이지 않게 함
+resource "aws_cloudfront_cache_policy" "static" {
+  count = var.create_cloudfront ? 1 : 0
+
+  name        = local.cf_static_cache_policy
+  comment     = "static /resources/* (Host + query, no cookies)"
+  min_ttl     = 0
+  default_ttl = 86400    # 오리진이 Cache-Control 을 안 줄 때
+  max_ttl     = 31536000 # 오리진 max-age 를 이 값까지 따름
+
+  parameters_in_cache_key_and_forwarded_to_origin {
+    enable_accept_encoding_gzip   = true
+    enable_accept_encoding_brotli = true
+
+    cookies_config {
+      cookie_behavior = "none"
+    }
+    headers_config {
+      header_behavior = "whitelist"
+      headers {
+        items = ["Host"]
+      }
+    }
+    query_strings_config {
+      query_string_behavior = "all" # ?v= 같은 버전 쿼리가 바뀌면 새로 받음
+    }
   }
 }
 

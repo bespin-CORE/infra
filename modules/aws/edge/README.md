@@ -16,7 +16,8 @@
 | 보안 그룹 | ALB SG (아웃바운드: VPC 안 web 파드 포트) | `alb_sg` | 1차 |
 | 공지 페이지 | `notice/index.html` 업로드 + OAC | – | 1차 |
 | CloudFront | VPC origin (→ 내부 ALB 443) | `cf_vpc_origin` | 2차 |
-| CloudFront | 배포 (5xx → 공지 페이지, `/notice/*` → S3) | `cloudfront` | 2차 |
+| CloudFront | 배포 (5xx → 공지 페이지: 500·502·503 캐시 1초, 504 10초 / `/notice/*` → S3 / `/resources/*` 엣지 캐시) | `cloudfront` | 2차 |
+| CloudFront | 캐시 정책 `/resources/*` (Host·쿼리만 캐시 키, 쿠키 제외) | – (prefix + `-pub-web-cp-static`) | 2차 |
 | 보안 그룹 | ALB SG 인바운드 443 ← CloudFront VPC origin 관리형 SG | – | 2차 |
 | 공지 페이지 | notice 버킷 정책 (이 배포의 OAC 만 읽기, HTTP 거부) | – | 2차 |
 | DNS | Alias A·AAAA (apex, www) → CloudFront | – | 2차 |
