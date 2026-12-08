@@ -137,3 +137,41 @@ variable "vpn_shared_secrets_version" {
   type        = number
   default     = 1
 }
+
+# -----------------------------------------------------------------------------
+# modules/gcp/db (db_ 접두사) — 절차: modules/gcp/db/README.md "구축 순서"
+# -----------------------------------------------------------------------------
+
+# 사양 변경은 재시작 → 성능 테스트로 확정해 DMS 시작 전에 반영
+variable "db_cloudsql_tier" {
+  description = "Cloud SQL 머신 타입"
+  type        = string
+  default     = "db-custom-1-3840"
+}
+
+variable "db_enable_dms" {
+  description = "DMS 연결 프로필·이전 작업 생성. VPN 터널·RDS SG(PSA 대역)·복제 계정 준비 후 true"
+  type        = bool
+  default     = false
+}
+
+# AWS state 를 읽지 않고 tfvars 로만 받음 (AWS 장애 중에도 GCP apply 가 막히지 않게)
+variable "db_rds_source_host" {
+  description = "RDS 엔드포인트 (VPN 경유로 닿는 사설 주소). db_enable_dms = true 일 때 필요"
+  type        = string
+  default     = ""
+}
+
+# tfvars 에 넣지 않고 TF_VAR_db_dms_source_password 로만 전달 (state 에는 평문으로 남음, 모듈 README 참고)
+variable "db_dms_source_password" {
+  description = "RDS 복제 계정(vetcore_repl) 비밀번호"
+  type        = string
+  default     = null
+  sensitive   = true
+}
+
+variable "db_dms_desired_state" {
+  description = "DMS 이전 작업 상태 (NOT_STARTED → 검증 후 RUNNING)"
+  type        = string
+  default     = "NOT_STARTED"
+}

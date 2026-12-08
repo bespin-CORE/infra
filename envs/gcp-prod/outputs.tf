@@ -84,3 +84,29 @@ output "vpn_router_name" {
 output "vpn_tunnel_names" {
   value = module.vpn.tunnel_names
 }
+
+# -----------------------------------------------------------------------------
+# modules/gcp/db
+# -----------------------------------------------------------------------------
+
+output "db_instance_name" {
+  value = module.db.instance_name
+}
+
+output "db_connection_name" {
+  value = module.db.connection_name
+}
+
+# GCP 시크릿의 MYSQL_URL 주소, AWS 관리 EC2 에서 VPN 경유 접속에 사용
+output "db_private_ip_address" {
+  value = module.db.private_ip_address
+}
+
+# gitops ExternalSecret remoteRef.key
+output "db_app_secret_id" {
+  value = module.db.db_app_secret_id
+}
+
+output "db_migration_job_id" {
+  value = module.db.migration_job_id
+}

@@ -1,0 +1,114 @@
+# modules/gcp/db
+
+GCP DR 대기 DB: Cloud SQL MySQL 8.4 (Enterprise, 단일 존, 사설 IP만) + GCP DMS 연속 복제 (RDS → VPN → Cloud SQL).
+기준: `docs/DB 규칙.md` 1·2·3·7·8·9장.
+
+## 만드는 것
+
+| 리소스 | 조건 | 비고 |
+|---|---|---|
+| Cloud SQL `vetcore-gcp-prod-sec-db-sql-standby` | 항상 | 사설 IP(PSA 대역)만, 삭제 보호 2중, 백업은 `backup_enabled` |
+| Secret Manager `vetcore-prod-db-app` | 항상 | 빈 항목만. 값은 사람이 등록 |
+| DMS 원본·대상 연결 프로필, 연속 이전 작업 | `enable_dms = true` | 대상은 위 Cloud SQL (비어 있어야 함) |
+
+만들지 않는 것: PSA 대역·비공개 서비스 연결·VPN (`modules/gcp/vpc`, `modules/gcp/vpn`), 페일백 덤프 GCS 버킷·AWS WIF (GCS 업로드 인증 결정 보류 중), 복제 지연 알람 (알람 작업 때 추가), 비밀번호.
+
+## 선행 조건
+
+- GCP: 팀 코드가 만듦
+  - API 사용 설정: `bootstrap/gcp`
+  - PSA 대역·비공개 서비스 연결·커스텀 경로 내보내기: `modules/gcp/vpc`
+  - Cloud Router PSA 대역 광고: `modules/gcp/vpn` (`envs/gcp-prod` 의 `extra_advertised_ranges`)
+- AWS: VPN 터널·BGP UP, envs/aws-prod tfvars에 vpn_gcp_psa_cidr = "10.30.0.0/20"
+- RDS (관리 EC2에서 사람이 실행): binlog 보존 72시간, 복제 계정 `vetcore_repl`
+
+```sql
+CALL mysql.rds_set_configuration('binlog retention hours', 72);
+CREATE USER 'vetcore_repl'@'%' IDENTIFIED BY '<비밀번호>';
+GRANT REPLICATION SLAVE, REPLICATION CLIENT, SELECT, SHOW VIEW, EXECUTE, TRIGGER, RELOAD ON *.* TO 'vetcore_repl'@'%';
+```
+
+## 사용
+
+```hcl
+module "db" {
+  source = "../../modules/gcp/db"
+
+  # common_variables (cloud·dr_role 은 GCP 값으로)
+  project       = var.project
+  env           = var.env
+  cloud         = module.naming.default_labels["cloud"]
+  dr_role       = module.naming.default_labels["dr_role"]
+  team          = var.team
+  owner         = var.owner
+  cost_center   = var.cost_center
+  managed_by    = var.managed_by
+  tier          = "db"
+  lifecycle_tag = var.lifecycle_tag
+  part          = "data"
+
+  region            = var.gcp_region
+  network_id        = module.vpc.network_id
+  psa_connection_id = module.vpc.psa_connection_id # PSA 연결 → Cloud SQL 순서 보장
+
+  cloudsql_tier               = var.db_cloudsql_tier
+  enable_dms                  = var.db_enable_dms
+  rds_source_host             = var.db_rds_source_host     # tfvars (AWS state 를 읽지 않음)
+  dms_source_password         = var.db_dms_source_password # TF_VAR_db_dms_source_password
+  migration_job_desired_state = var.db_dms_desired_state
+}
+```
+
+PSA 대역 이름은 입력으로 받지 않고 naming 값(`vetcore-gcp-prod-sec-db-psa`)을 씀. `modules/gcp/vpc` 와 같은 값.
+
+## 구축 순서
+
+1. `enable_dms = false` 로 apply → Cloud SQL 생성
+2. root 비밀번호 설정 (Terraform state 에 남기지 않음)
+   `gcloud sql users set-password root --host=% --instance=<instance_name> --prompt-for-password`
+3. `enable_dms = true`, `export TF_VAR_db_dms_source_password=...` (envs/gcp-prod 기준) → apply (작업은 `NOT_STARTED`)
+4. 작업 검증: `gcloud database-migration migration-jobs verify <job> --region=asia-northeast3`
+5. `migration_job_desired_state = "RUNNING"` → apply → **상태가 실제로 바뀌었는지 조회로 확인** (DMS 가 요청을 조용히 무시한 적 있음, PoC)
+   `gcloud database-migration migration-jobs describe <job> --region=asia-northeast3 --format='value(state,phase)'`
+   - 대상 강등이 안 되고 멈추면: `gcloud database-migration migration-jobs demote-destination <job> --region=...` 후 다시 시작
+6. CDC 진입 후 앱 계정 생성 (복제 시작 중에는 409): `gcloud sql users create vetcore_app --host=% --instance=<instance_name> --prompt-for-password` → GCP Secret Manager 값 등록
+7. **강등 후 `terraform plan` = 변경 없음** 확인
+
+## 승격 후 (DR 전환, DB 규칙 9장 5번)
+
+승격은 런북대로 `gcloud database-migration migration-jobs promote` (Terraform 이 아님). 승격이 끝나면 **LB 를 앱으로 돌리기 전에** 아래를 apply.
+
+1. tfvars 두 줄 변경
+
+   ```hcl
+   enable_dms     = false # 끝난 DMS 작업·연결 프로필 정리. AWS 값(복제 계정 비밀번호·RDS 주소)이 더는 필요 없음
+   backup_enabled = true  # 자동 백업 + PITR 7일
+   ```
+
+2. `terraform plan` 이 아래와 같은지 확인. 이 밖의 변경(특히 Cloud SQL 교체·삭제)이 보이면 apply 하지 않음
+   - 삭제 3개: `google_database_migration_service_migration_job.this[0]`, `google_database_migration_service_connection_profile.rds_source[0]`, `google_database_migration_service_connection_profile.cloudsql_dest[0]`
+   - 변경 1개: `google_sql_database_instance.standby` 의 `backup_configuration` (백업·binlog 켜기, 보존 7일)
+3. `terraform apply`
+4. 켜졌는지 확인 → `True True`
+   `gcloud sql instances describe <instance_name> --format='value(settings.backupConfiguration.enabled,settings.backupConfiguration.binaryLogEnabled)'`
+
+- `enable_dms = false` 를 같이 바꾸는 이유
+  - `true` 로 두면 변수 검증이 `dms_source_password`·`rds_source_host` 를 요구함. 비밀번호는 AWS Secrets Manager(`vetcore/prod/db/repl`)에만 있어 서울 리전 장애 중에는 꺼낼 수 없음
+  - 승격으로 작업 상태는 `COMPLETED` 인데 코드에는 `desired_state = "RUNNING"` 이 남아 차이가 생김
+- 연결 프로필을 지워도 Cloud SQL 은 지워지지 않음 (삭제 보호 2중)
+- 전제: GCP state 가 GCS 에 있어야 함 (AWS 장애 중에도 state 읽기·잠금). 장애 중 apply 할 사람·환경은 런북에 미리 정함
+- 페일백 뒤 DMS 재구성은 **새 Cloud SQL** 대상으로 함 (승격된 인스턴스 재사용 안 함)
+
+## 주의
+
+- **DMS 원본 프로필 비밀번호가 state 에 평문으로 남음** (provider 에 write-only 필드 없음). state 버킷 접근 권한을 좁게 유지. 비밀번호를 바꾸면 RDS 와 `TF_VAR_` 값을 함께 바꾸고 apply
+- `ignore_changes` 의 복제 관련 항목(`master_instance_name`, `replica_configuration`, `instance_type`)은 DMS 강등·승격 때문에 둠. 다른 팀원이 `envs/gcp-prod` 를 apply 해도 복제본을 건드리지 않게 하기 위함
+- 복제 중에는 이 인스턴스의 `cloudsql_tier` 등 사양을 바꾸지 않음 (재시작). 사양은 DMS 시작 전에 확정
+- Cloud SQL 이름은 삭제 후 약 1주일 재사용할 수 없음
+
+## 확인 필요 (팀 프로젝트 첫 DMS 실행에서 채움)
+
+- [ ] `desired_state = "RUNNING"` 만으로 대상 강등까지 되는지
+- [ ] 강등 후·승격 후 plan 에 남는 차이 → `ignore_changes` 목록 확정
+- [ ] 승격 후 두 줄 변경 plan 이 "삭제 3개 + 변경 1개" 뿐인지, apply 소요 시간 (DMS 삭제 포함, RTO 40분 안에 드는지)
+- [ ] VPN 경유 실측값 (전체 적재, CDC 진입, DML·DDL 지연)
