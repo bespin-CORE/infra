@@ -92,3 +92,48 @@ variable "vpc_mgmt_vm_zone" {
   type        = string
   default     = null
 }
+
+# -----------------------------------------------------------------------------
+# modules/gcp/vpn — AWS Site-to-Site VPN 연결 (값 전달 순서는 modules/gcp/vpn/README.md)
+# -----------------------------------------------------------------------------
+
+variable "vpn_gcp_router_asn" {
+  description = "Cloud Router BGP ASN. envs/aws-prod vpn_gcp_router_asn 과 같은 값"
+  type        = number
+  default     = 65010
+}
+
+variable "vpn_aws_asn" {
+  description = "AWS VGW ASN. envs/aws-prod vpn_amazon_side_asn 과 같은 값"
+  type        = number
+  default     = 64512
+}
+
+variable "vpn_aws_vpc_cidr" {
+  description = "AWS VPC 대역 (ICMP 허용 출발지)"
+  type        = string
+  default     = "10.10.0.0/20"
+}
+
+variable "vpn_aws_tunnels" {
+  description = "envs/aws-prod 출력 vpn_tunnels_for_gcp (버킷 tfvars). 비우면 게이트웨이·라우터만 생성"
+  type = list(object({
+    outside_ip    = string
+    vgw_inside_ip = string
+    cgw_inside_ip = string
+  }))
+  default = []
+}
+
+variable "vpn_shared_secrets" {
+  description = "터널별 PSK (vpn_aws_tunnels 순서). 버킷 tfvars 로만 전달 (커밋 금지). envs/aws-prod vpn_preshared_keys 와 같은 값"
+  type        = list(string)
+  default     = []
+  sensitive   = true
+}
+
+variable "vpn_shared_secrets_version" {
+  description = "PSK 를 바꿀 때 1씩 올림 (GCP 는 PSK 를 state 에 저장하지 않는 write-only 라 변경 감지용)"
+  type        = number
+  default     = 1
+}

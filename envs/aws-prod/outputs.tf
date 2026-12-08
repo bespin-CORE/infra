@@ -237,3 +237,20 @@ output "traffic_cloudtrail_arn" {
   description = "CloudTrail 트레일 ARN"
   value       = module.traffic.cloudtrail_arn
 }
+
+# -----------------------------------------------------------------------------
+# modules/aws/vpn
+# -----------------------------------------------------------------------------
+
+output "vpn_vpn_gateway_id" {
+  value = module.vpn.vpn_gateway_id
+}
+
+output "vpn_vpn_connection_ids" {
+  value = module.vpn.vpn_connection_ids
+}
+
+# GCP 로 넘길 값: envs/gcp-prod 버킷 tfvars 의 vpn_aws_tunnels (PSK 는 들어 있지 않음)
+output "vpn_tunnels_for_gcp" {
+  value = module.vpn.tunnels_for_gcp
+}

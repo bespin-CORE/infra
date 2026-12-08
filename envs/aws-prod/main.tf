@@ -40,6 +40,43 @@ module "vpc" {
   mgmt_user_data                 = var.vpc_mgmt_install_k8s_tools ? file("${path.module}/../../scripts/setup-mgmt-ec2.sh") : null
 }
 
+# Site-to-Site VPN ↔ GCP HA VPN (BGP) — 담당 ① (part = network)
+# - 2단계: VGW 먼저(비용 없음) → GCP HA VPN IP 를 받아 vpn_gcp_interface_ips 를 채우면 연결 생성
+# - 순서·값 전달은 modules/aws/vpn/README.md
+module "vpn" {
+  source = "../../modules/aws/vpn"
+
+  project       = var.project
+  env           = var.env
+  cloud         = var.cloud
+  dr_role       = var.dr_role
+  team          = var.team
+  owner         = var.owner
+  cost_center   = var.cost_center
+  managed_by    = var.managed_by
+  tier          = "cmn"
+  lifecycle_tag = var.lifecycle_tag
+  part          = "network"
+
+  vpc_id = module.vpc.vpc_id
+
+  # BGP 경로 전파 (aws_route_table 의 propagating_vgws 와 같이 쓰지 않음 — 서로 지움)
+  #   db          : RDS → Cloud SQL(GCP PSA) 응답 경로 (DMS 연속 복제)
+  #   app_2a·2c   : 관리 EC2(app 서브넷) → GCP 확인용 ping·mysql, 앱 파드 → GCP
+  propagation_route_table_ids = {
+    db     = module.vpc.db_route_table_id
+    app_2a = module.vpc.private_route_table_ids[0]
+    app_2c = module.vpc.private_route_table_ids[1]
+  }
+
+  amazon_side_asn   = var.vpn_amazon_side_asn
+  gcp_router_asn    = var.vpn_gcp_router_asn
+  connection_count  = var.vpn_connection_count
+  gcp_interface_ips = var.vpn_gcp_interface_ips
+  inside_cidrs      = var.vpn_inside_cidrs
+  preshared_keys    = var.vpn_preshared_keys
+}
+
 # EKS 클러스터·노드 역할, Karpenter 노드 역할 (Phase 1 에서도 생성: 클러스터 없이 IAM 만)
 module "iam" {
   source = "../../modules/aws/iam"
@@ -198,6 +235,9 @@ module "db" {
     { mgmt = module.vpc.mgmt_sg_id },
     var.enable_cluster_resources ? { eks = module.eks[0].cluster_security_group_id } : {},
   )
+
+  # gcp_dms: GCP PSA 대역(Cloud SQL·DMS)에서 VPN 경유 3306. null 이면 규칙 없음
+  allowed_cidr_blocks = var.vpn_gcp_psa_cidr == null ? {} : { gcp_dms = var.vpn_gcp_psa_cidr }
 }
 
 # 로드맵 4단계 — ElastiCache for Valkey, 세션·캐시 (담당 ④)
