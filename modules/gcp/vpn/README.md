@@ -42,10 +42,10 @@ PSK 와 IP 는 PR·이슈·채팅에 붙여 넣지 않고 **각 버킷 tfvars �
 
 | # | 어디서 | 할 일 | 넘기는 값 |
 | --- | --- | --- | --- |
-| 0 | 둘이 합의 | 터널 수, ASN(AWS `64512` / GCP `65010`), 내부 `/30` 4개, PSK 4개 생성 | PSK → 양쪽 버킷 tfvars |
+| 0 | 둘이 합의 | 터널 수, ASN(AWS `64512` / GCP `65010`), 내부 `/30` 4개, PSK 4개 생성 | PSK → AWS 버킷 tfvars `vpn_preshared_keys` (GCP 는 3단계에서 입력) |
 | 1 | GCP | `envs/gcp-prod` apply (1단계: 게이트웨이·라우터) | `terraform output vpn_ha_vpn_interface_ips` → AWS 버킷 tfvars `vpn_gcp_interface_ips` |
 | 2 | AWS | `envs/aws-prod` apply (고객 게이트웨이·VPN 연결·DB·app 라우트 전파·RDS 3306) | `terraform output -json vpn_tunnels_for_gcp` → GCP 버킷 tfvars `vpn_aws_tunnels` |
-| 3 | GCP | `envs/gcp-prod` apply (2단계: 터널·BGP) | |
+| 3 | GCP | 버킷 tfvars 에 `vpn_aws_tunnels`·`vpn_shared_secrets` 입력 → `envs/gcp-prod` apply (2단계: 터널·BGP) | |
 | 4 | 둘 다 | 확인 (아래) | |
 
 1~3 은 **같은 날 연달아** 진행합니다 (AWS 연결은 만든 순간부터 시간당 과금).

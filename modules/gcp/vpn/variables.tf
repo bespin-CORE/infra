@@ -74,6 +74,7 @@ variable "aws_tunnels" {
 }
 
 # 터널별 PSK. aws_tunnels 와 같은 순서·같은 개수. 코드·PR 에 넣지 않음
+# - 1단계(aws_tunnels 빈 목록)는 개수 검사를 건너뜀 → PSK 가 미리 들어 있어도 1단계 apply 가 실패하지 않음
 variable "shared_secrets" {
   description = "터널별 사전 공유 키 (AWS tunnelN_preshared_key 와 같은 값, aws_tunnels 순서)"
   type        = list(string)
@@ -86,7 +87,7 @@ variable "shared_secrets" {
   }
 
   validation {
-    condition     = length(var.shared_secrets) == length(var.aws_tunnels)
+    condition     = length(var.aws_tunnels) == 0 || length(var.shared_secrets) == length(var.aws_tunnels)
     error_message = "shared_secrets 는 aws_tunnels 와 개수가 같아야 합니다 (터널마다 PSK 1개)."
   }
 }

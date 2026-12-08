@@ -28,7 +28,7 @@ AWS Site-to-Site VPN ↔ GCP HA VPN (BGP). 담당 ① (`part = network`).
 | `vpn_gcp_interface_ips` | GCP 출력 `vpn_ha_vpn_interface_ips` | 비우면 VGW 만 |
 | `vpn_preshared_keys` | PSK 4개 `[a1, a2, b1, b2]` | **커밋 금지**, GCP `vpn_shared_secrets`와 같은 값 |
 | `vpn_gcp_psa_cidr` | `"10.30.0.0/20"` | RDS SG 규칙 |
-| `vpn_inside_cidrs` | 기본 `169.254.10.0/30`, `.10.4/30`, `.11.0/30`, `.11.4/30` | AWS 예약 대역(169.254.0~5.x, 169.254.169.252/30) 불가 |
+| `vpn_inside_cidrs` | 기본 `169.254.10.0/30`, `.10.4/30`, `.11.0/30`, `.11.4/30` | AWS 예약 /30(169.254.0.0/30~169.254.5.0/30, 169.254.169.252/30) 불가 |
 
 GCP 로 넘길 값: `terraform output -json vpn_tunnels_for_gcp` → GCP 버킷 tfvars `vpn_aws_tunnels` (PSK 는 들어 있지 않음).
 

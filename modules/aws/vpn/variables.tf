@@ -45,7 +45,7 @@ variable "connection_count" {
 
 # envs/gcp-prod 출력 vpn_ha_vpn_interface_ips (버킷 tfvars). 비우면 VGW 만 생성
 variable "gcp_interface_ips" {
-  description = "GCP HA VPN 인터페이스 0·1 공인 IP (순서 유지). 비우면 VPN 연결 미생성"
+  description = "GCP HA VPN 인터페이스 공인 IP [id 0, id 1] (연결 a ↔ 0, b ↔ 1). 비우면 VPN 연결 미생성"
   type        = list(string)
   default     = []
 
@@ -61,7 +61,7 @@ variable "gcp_interface_ips" {
 }
 
 # 터널 내부 /30 (BGP 주소). 순서 [a1, a2, b1, b2]. AWS 쪽 .1, GCP 쪽 .2
-# - AWS 예약 대역 169.254.0.0~169.254.5.255, 169.254.169.252/30 은 사용 불가
+# - AWS 예약 /30 은 사용 불가: 169.254.0.0/30 ~ 169.254.5.0/30, 169.254.169.252/30 (그 밖의 169.254.0~5.x /30 은 사용 가능)
 variable "inside_cidrs" {
   description = "터널 내부 /30 4개 (169.254.0.0/16, 연결 1개면 앞 2개만 사용)"
   type        = list(string)
@@ -77,10 +77,13 @@ variable "inside_cidrs" {
       can(cidrhost(c, 0)) &&
       endswith(c, "/30") &&
       startswith(c, "169.254.") &&
-      !contains(["169.254.0.", "169.254.1.", "169.254.2.", "169.254.3.", "169.254.4.", "169.254.5."], join(".", concat(slice(split(".", c), 0, 3), [""]))) &&
-      c != "169.254.169.252/30"
+      !contains([
+        "169.254.0.0/30", "169.254.1.0/30", "169.254.2.0/30",
+        "169.254.3.0/30", "169.254.4.0/30", "169.254.5.0/30",
+        "169.254.169.252/30",
+      ], c)
     ])
-    error_message = "inside_cidrs 는 169.254.0.0/16 안의 /30 이어야 하고, AWS 예약 대역(169.254.0~5.x, 169.254.169.252/30)은 쓸 수 없습니다."
+    error_message = "inside_cidrs 는 169.254.0.0/16 안의 /30 이어야 하고, AWS 예약 /30(169.254.0.0/30~169.254.5.0/30, 169.254.169.252/30)은 쓸 수 없습니다."
   }
 }
 
