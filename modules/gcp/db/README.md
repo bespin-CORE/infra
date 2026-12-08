@@ -82,7 +82,7 @@ PSA 대역 이름은 입력으로 받지 않고 naming 값(`vetcore-gcp-prod-sec
 
 승격은 런북대로 `gcloud database-migration migration-jobs promote` (Terraform 이 아님). 승격이 끝나면 **LB 를 앱으로 돌리기 전에** 아래를 apply.
 
-1. tfvars 세 줄 변경
+1. 버킷 tfvars(`gs://<STATE_BUCKET>/tfvars/gcp-prod/terraform.tfvars`) 세 줄 변경 → 업로드 (`envs/gcp-prod` README "2단 tfvars 업로드")
 
    ```hcl
    db_enable_dms     = false              # 끝난 DMS 작업·연결 프로필 정리. AWS 값(복제 계정 비밀번호·RDS 주소)이 더는 필요 없음
@@ -92,13 +92,21 @@ PSA 대역 이름은 입력으로 받지 않고 naming 값(`vetcore-gcp-prod-sec
 
    - 평소에는 복제만 받으므로 작은 사양(1 vCPU)으로 두고, 운영 트래픽을 받는 전환 때 키움
    - 사양 변경은 재시작(연결 끊김) → 백업 켜기와 같은 apply 한 번으로 묶고, LB 를 앱으로 돌리기 전에 끝냄
+   - **코드 기본값 수정이나 `-var` 로 바꾸지 않음**. 버킷 tfvars 가 그대로면 다음 사람의 apply 가 백업 끄기·사양 줄이기로 되돌림. 코드 수정은 PR 이 필요해 RTO 안에 못 끝냄
 
-2. `terraform plan` 이 아래와 같은지 확인. 이 밖의 변경(특히 Cloud SQL 교체·삭제)이 보이면 apply 하지 않음
+2. `module.db` 만 대상으로 plan (다른 모듈의 apply 안 된 변경이 섞이지 않게)
+
+   ```bash
+   make plan DIR=envs/gcp-prod OUT=dr.tfplan EXTRA="-target=module.db"
+   ```
+
+   plan 이 아래와 같은지 확인. 이 밖의 변경(특히 Cloud SQL 교체·삭제)이 보이면 apply 하지 않음
    - 삭제 3개: `google_database_migration_service_migration_job.this[0]`, `google_database_migration_service_connection_profile.rds_source[0]`, `google_database_migration_service_connection_profile.cloudsql_dest[0]`
    - 변경 1개: `google_sql_database_instance.standby` 의 `backup_configuration` (백업·binlog 켜기, 보존 7일), `tier` (사양)
-3. `terraform apply`
-4. 켜졌는지 확인 → `True True`
-   `gcloud sql instances describe <instance_name> --format='value(settings.backupConfiguration.enabled,settings.backupConfiguration.binaryLogEnabled)'`
+3. `terraform -chdir=envs/gcp-prod apply dr.tfplan` (plan 파일에 변수 값이 들어 있어 tfvars 없이 적용됨)
+4. 켜졌는지 확인 → `True True db-custom-2-8192`
+   `gcloud sql instances describe <instance_name> --format='value(settings.backupConfiguration.enabled,settings.backupConfiguration.binaryLogEnabled,settings.tier)'`
+5. 장애가 정리되면 `-target` 없이 전체 plan → 남은 차이가 없는지 확인 (`-target` 은 예외 상황용)
 
 - `db_enable_dms = false` 를 같이 바꾸는 이유
   - `true` 로 두면 모듈 변수 검증이 `dms_source_password`·`rds_source_host` 를 요구함. 비밀번호는 AWS Secrets Manager(`vetcore/prod/db/repl`)에만 있어 서울 리전 장애 중에는 꺼낼 수 없음
