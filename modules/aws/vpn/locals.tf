@@ -36,7 +36,7 @@ locals {
   #   VGW 는 항상 만듦 (비용 없음, VPC 에 붙여 두고 라우트 전파 준비)
   connections_enabled = length(var.gcp_interface_ips) > 0
 
-  # 연결 a ↔ GCP HA VPN 인터페이스 0, 연결 b ↔ 인터페이스 1 (AWS 공식 HA VPN 구성)
+  # 연결 a ↔ GCP HA VPN 인터페이스 0, 연결 b ↔ 인터페이스 1 (GCP 공식 HA VPN↔AWS 구성)
   # - 연결마다 터널 2개 → inside_cidrs 순서 [a1, a2, b1, b2]
   connection_keys = slice(["a", "b"], 0, var.connection_count)
 

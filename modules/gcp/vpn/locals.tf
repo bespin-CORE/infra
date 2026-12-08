@@ -25,7 +25,7 @@ locals {
   #   2단계(aws_tunnels 4개 또는 2개): 외부 VPN 게이트웨이 + 터널 + 라우터 인터페이스·BGP 피어
   tunnels_enabled = length(var.aws_tunnels) > 0
 
-  # 터널 k ↔ HA VPN 인터페이스 매핑 (AWS 공식 HA VPN 구성)
+  # 터널 k ↔ HA VPN 인터페이스 매핑 (GCP 공식 HA VPN↔AWS 구성)
   #   AWS 연결 a = 고객 게이트웨이 IP = HA VPN 인터페이스 0 → 터널 0·1
   #   AWS 연결 b = 고객 게이트웨이 IP = HA VPN 인터페이스 1 → 터널 2·3
   #   2터널(연결 1개)이면 터널 0·1 모두 인터페이스 0
