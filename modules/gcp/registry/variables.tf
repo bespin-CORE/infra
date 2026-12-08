@@ -43,16 +43,3 @@ variable "app_repo_name" {
   type        = string
   default     = "app"
 }
-
-# cleanup_policies KEEP 정책이 패키지(이미지)별로 남길 최신 버전 수
-# - 20 = 하루 수 회 배포 기준 1~2주 롤백 여유. 줄이면 다음 정리 주기에 오래된 이미지가 삭제됨
-variable "keep_image_count" {
-  description = "이미지(패키지)별로 보존할 최신 버전 수 (나머지는 cleanup 정책이 삭제)"
-  type        = number
-  default     = 20
-
-  validation {
-    condition     = var.keep_image_count >= 1
-    error_message = "keep_image_count 는 1 이상이어야 합니다 (0 이면 모든 이미지가 삭제 대상)."
-  }
-}

@@ -53,13 +53,6 @@ variable "app_repo_name" {
   default     = "app"
 }
 
-# 이미지별 보존할 최신 버전 수 (나머지는 cleanup 정책이 삭제). 줄이면 롤백 가능 이미지도 줄어듦
-variable "registry_keep_image_count" {
-  description = "Artifact Registry 이미지(패키지)별 보존할 최신 버전 수"
-  type        = number
-  default     = 20
-}
-
 # -----------------------------------------------------------------------------
 # modules/gcp/vpc (vpc_ 접두사) — 대역 계획: modules/gcp/vpc/README.md "CIDR"
 # -----------------------------------------------------------------------------

@@ -47,7 +47,6 @@
 | `wif_pool_name` | (없음, 필수) | `bootstrap/gcp` 출력 `wif_pool_name` (`projects/<GCP_PROJECT_NUMBER>/locations/global/workloadIdentityPools/<pool_id>`). 2단 tfvars 에만 둠 |
 | `github_org` | `bespin-CORE` | registry ci-push SA 가장 허용 조직 |
 | `app_repo_name` | `app` | registry ci-push SA 가장 허용 레포 |
-| `registry_keep_image_count` | `20` | 이미지별 보존할 최신 버전 수 (registry cleanup KEEP 정책) |
 
 ### `main.tf`
 - **`module "naming"`**: `cloud`·`dr_role` 은 조건식으로 항상 `gcp`·`standby`. 조건식을 쓰는 이유는 `common_variables.tf` 에 `tflint-ignore` 를 달 수 없어서, 변수를 참조해 `terraform_unused_declarations` 경고를 피하기 위함입니다 (`bootstrap/gcp` 와 같은 패턴).

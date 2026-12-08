@@ -21,7 +21,7 @@ WIF Pool·Provider 와 infra 용 ci-plan SA 는 `bootstrap/gcp`, GKE 노드의 �
 | --- | --- |
 | `versions.tf` | Terraform `>= 1.11`, `hashicorp/google ~> 8.9`. **provider 블록 없음** (루트 `envs/gcp-prod` 소유) |
 | `common_variables.tf` | 공통 라벨 변수 11개. `bootstrap/gcp/common_variables.tf` 와 바이트 동일 (`make check-common-vars`) |
-| `variables.tf` | 모듈 입력 6개 (아래 표) |
+| `variables.tf` | 모듈 입력 5개 (아래 표) |
 | `locals.tf` | `module "naming"` 호출(`cloud`·`dr_role` 은 조건식으로 `gcp`·`standby` 고정) + `local.labels` |
 | `main.tf` | 레포지토리·SA·IAM 바인딩 2개 |
 | `outputs.tf` | `repository_id`·`repository_name`·`repository_url`·`ci_push_sa_email` |
@@ -35,23 +35,24 @@ WIF Pool·Provider 와 infra 용 ci-plan SA 는 `bootstrap/gcp`, GKE 노드의 �
 | `wif_pool_name` | (필수) | `bootstrap/gcp` 출력 `wif_pool_name` (`projects/<GCP_PROJECT_NUMBER>/locations/global/workloadIdentityPools/<pool_id>`). 형식 검증 있음 |
 | `github_org` | `bespin-CORE` | 가장 허용 조직 |
 | `app_repo_name` | `app` | 가장 허용 레포 |
-| `keep_image_count` | `20` | 이미지(패키지)별 보존할 최신 버전 수 (1 이상) |
 
 ### 라벨
 `labels = merge(module.naming.tier_tags["cmn"], { part = var.part })` — 루트 provider `default_labels` 의 `part = "network"` 를
 리소스 라벨 `part = "cicd"` 로 덮어써 OpsNow 비용이 `cicd` 로 집계되게 합니다 (PR #40 라벨 규칙, `envs/gcp-prod/README.md` 4절).
 SA·IAM 바인딩은 라벨을 지원하지 않아 붙이지 않습니다.
 
-## 3. 정리 정책 (`cleanup_policies` KEEP + DELETE)
+## 3. 정리 정책 (`cleanup_policies` — UNTAGGED 만 삭제)
 
 | id | action | 조건 | 의미 |
 | --- | --- | --- | --- |
-| `delete-old-versions` | `DELETE` | `tag_state = "ANY"` | 태그 유무와 관계없이 모든 버전을 삭제 후보로 지정 |
-| `keep-recent-versions` | `KEEP` | `most_recent_versions.keep_count = var.keep_image_count` | 패키지별 최신 N개는 항상 보존 |
+| `delete-untagged` | `DELETE` | `tag_state = "UNTAGGED"` | 태그가 없는 버전(태그가 떨어진 이전 빌드·잔여 매니페스트)만 삭제 |
 
-- Artifact Registry 는 **KEEP 이 DELETE 보다 우선**하므로 결과적으로 "패키지별 최신 N개만 남기고 나머지 삭제" 가 됩니다.
+- **GCP 제약**: `immutable_tags = true` 인 레포에서는 **태그가 붙은 이미지는 정리 정책으로 삭제되지 않습니다.**
+  그래서 "모든 버전 DELETE + 최신 N개 KEEP" 방식은 태그 이미지에 효과가 없어 쓰지 않고, UNTAGGED 정리 정책 1개만 둡니다 (보안 우선, 소유자 승인).
+- 결과: 커밋 SHA 로 태그된 이미지는 **불변·영구 보존**(롤백·감사 추적 보장), UNTAGGED 버전만 자동 정리됩니다.
 - `cleanup_policy_dry_run = false` → 실제로 삭제합니다. 정리는 GCP 가 주기적으로(즉시 아님) 실행합니다.
-- `keep_image_count` 를 줄이면 다음 정리 주기에 초과분이 지워지므로, **롤백에 쓸 수 있는 이미지 수가 줄어듭니다.** 값은 루트 `registry_keep_image_count` 로 바꿉니다.
+- 태그 이미지는 계속 쌓이므로 저장 비용을 주기적으로 확인하고, 필요하면 오래된 SHA 이미지를 사람이 수동 삭제합니다
+  (`gcloud artifacts docker images delete <repository_url>/<image>@<digest> --delete-tags`).
 - 처음 적용 전 동작을 확인하고 싶으면 임시로 `cleanup_policy_dry_run = true` 로 plan/apply 후 Cloud Logging 의 dry-run 로그를 확인합니다.
 
 ## 4. 삭제 보호 (`prevent_destroy = true`)

@@ -30,7 +30,6 @@ wif_pool_name = "projects/<GCP_PROJECT_NUMBER>/locations/global/workloadIdentity
 # (선택) 기본값과 같으면 생략 가능
 # github_org                = "bespin-CORE" # ci-push SA 가장 허용 조직
 # app_repo_name             = "app"         # ci-push SA 가장 허용 레포 (<github_org>/<app_repo_name>)
-# registry_keep_image_count = 20            # 이미지별 보존 버전 수 (줄이면 롤백 가능 이미지도 줄어듦)
 
 # -----------------------------------------------------------------------------
 # modules/gcp/vpc — 기본값(아래)과 같으면 생략 가능

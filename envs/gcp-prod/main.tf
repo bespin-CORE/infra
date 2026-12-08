@@ -93,12 +93,11 @@ module "registry" {
   lifecycle_tag = var.lifecycle_tag
   part          = "cicd"
 
-  gcp_project_id   = var.gcp_project_id
-  gcp_region       = var.gcp_region
-  wif_pool_name    = var.wif_pool_name
-  github_org       = var.github_org
-  app_repo_name    = var.app_repo_name
-  keep_image_count = var.registry_keep_image_count
+  gcp_project_id = var.gcp_project_id
+  gcp_region     = var.gcp_region
+  wif_pool_name  = var.wif_pool_name
+  github_org     = var.github_org
+  app_repo_name  = var.app_repo_name
 }
 
 # 네트워크(VPC·서브넷·PSA·Cloud NAT·방화벽·관리 VM) — 담당 ① (part = network)

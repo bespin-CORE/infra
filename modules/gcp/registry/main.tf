@@ -24,24 +24,17 @@ resource "google_artifact_registry_repository" "this" {
   # false = 정리 정책을 실제로 적용 (true 면 삭제 대상만 로그로 남기고 지우지 않음)
   cleanup_policy_dry_run = false
 
-  # [정리 정책 1] DELETE: 태그 유무와 관계없이(ANY) 모든 버전을 삭제 후보로 지정
-  # - 단독으로는 전부 지우지만, Artifact Registry 는 KEEP 이 DELETE 보다 우선하므로
-  #   아래 KEEP 정책에 걸린 최신 N개는 남고 나머지만 삭제됨
+  # [정리 정책] DELETE: 태그가 없는(UNTAGGED) 버전만 자동 삭제
+  # - GCP 제약: immutable_tags = true 인 레포에서는 태그가 붙은 이미지를 정리 정책으로 지울 수 없음
+  #   → 이전의 "ANY 삭제 + 최신 N개 KEEP" 조합은 태그 이미지에 적용되지 않아 의미가 없으므로 제거
+  # - 결과: 커밋 SHA 태그 이미지는 불변·영구 보존(롤백·감사 추적 보장),
+  #   태그가 떨어진 중간 레이어·재빌드 잔여물(UNTAGGED)만 주기적으로 정리됨
+  # - 태그 이미지 저장 비용이 계속 늘 수 있으므로, 오래된 SHA 이미지는 필요 시 사람이 수동 삭제 (README 3절)
   cleanup_policies {
-    id     = "delete-old-versions"
+    id     = "delete-untagged"
     action = "DELETE"
     condition {
-      tag_state = "ANY"
-    }
-  }
-
-  # [정리 정책 2] KEEP: 패키지(이미지)별 최신 keep_image_count 개 버전은 항상 보존
-  # - most_recent_versions 는 KEEP 동작에서만 쓸 수 있음 (provider 문서)
-  cleanup_policies {
-    id     = "keep-recent-versions"
-    action = "KEEP"
-    most_recent_versions {
-      keep_count = var.keep_image_count
+      tag_state = "UNTAGGED"
     }
   }
 
