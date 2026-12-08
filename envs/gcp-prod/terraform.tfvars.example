@@ -48,7 +48,7 @@ enable_cluster_resources = false
 
 # -----------------------------------------------------------------------------
 # modules/gcp/db — 순서: modules/gcp/db/README.md "구축 순서"
-# - 복제 계정 비밀번호는 여기 넣지 않음: export TF_VAR_db_dms_source_password=...
+# - 복제 계정 비밀번호는 여기 넣지 않음: Secret Manager vetcore-prod-db-repl 에 사람이 등록 (DMS 켜기 전)
 # -----------------------------------------------------------------------------
 # db_cloudsql_tier     = "db-custom-1-3840" # 성능 테스트로 확정, DMS 시작 전에 반영
 # db_enable_dms        = false              # VPN·RDS SG(PSA 대역)·복제 계정 준비 후 true

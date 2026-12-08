@@ -162,14 +162,6 @@ variable "db_rds_source_host" {
   default     = ""
 }
 
-# tfvars 에 넣지 않고 TF_VAR_db_dms_source_password 로만 전달 (state 에는 평문으로 남음, 모듈 README 참고)
-variable "db_dms_source_password" {
-  description = "RDS 복제 계정(vetcore_repl) 비밀번호"
-  type        = string
-  default     = null
-  sensitive   = true
-}
-
 variable "db_dms_desired_state" {
   description = "DMS 이전 작업 상태 (NOT_STARTED → 검증 후 RUNNING)"
   type        = string

@@ -162,7 +162,6 @@ module "db" {
   cloudsql_tier               = var.db_cloudsql_tier
   enable_dms                  = var.db_enable_dms
   rds_source_host             = var.db_rds_source_host
-  dms_source_password         = var.db_dms_source_password
   migration_job_desired_state = var.db_dms_desired_state
   backup_enabled              = var.db_backup_enabled
   deletion_protection         = var.db_deletion_protection

@@ -82,18 +82,6 @@ variable "dms_source_username" {
   default     = "vetcore_repl"
 }
 
-variable "dms_source_password" {
-  description = "복제 계정 비밀번호. TF_VAR_dms_source_password 로만 전달. DMS 프로필에 write-only 필드가 없어 state 에 평문으로 남음"
-  type        = string
-  default     = null
-  sensitive   = true
-
-  validation {
-    condition     = !var.enable_dms || var.dms_source_password != null
-    error_message = "enable_dms = true 이면 dms_source_password 가 필요합니다 (TF_VAR_dms_source_password)."
-  }
-}
-
 variable "migration_job_desired_state" {
   description = "이전 작업 상태. 만들 때는 NOT_STARTED, 검증 후 RUNNING 으로 바꿔 시작"
   type        = string
