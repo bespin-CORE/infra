@@ -162,3 +162,47 @@ variable "vpn_shared_secrets_version" {
   type        = number
   default     = 1
 }
+
+# -----------------------------------------------------------------------------
+# modules/gcp/db (db_ 접두사) — 절차: modules/gcp/db/README.md "구축 순서"
+# -----------------------------------------------------------------------------
+
+# 사양 변경은 재시작 → 성능 테스트로 확정해 DMS 시작 전에 반영
+variable "db_cloudsql_tier" {
+  description = "Cloud SQL 머신 타입"
+  type        = string
+  default     = "db-custom-1-3840"
+}
+
+variable "db_enable_dms" {
+  description = "DMS 연결 프로필·이전 작업 생성. VPN 터널·RDS SG(PSA 대역)·복제 계정 준비 후 true"
+  type        = bool
+  default     = false
+}
+
+# AWS state 를 읽지 않고 tfvars 로만 받음 (AWS 장애 중에도 GCP apply 가 막히지 않게)
+variable "db_rds_source_host" {
+  description = "RDS 엔드포인트 (VPN 경유로 닿는 사설 주소). db_enable_dms = true 일 때 필요"
+  type        = string
+  default     = ""
+}
+
+variable "db_dms_desired_state" {
+  description = "DMS 이전 작업 상태 (NOT_STARTED → 검증 후 RUNNING)"
+  type        = string
+  default     = "NOT_STARTED"
+}
+
+# 복제본(DMS 대상) 동안 false. DMS 승격 직후 db_enable_dms = false 와 함께 true 로 바꿔 apply (모듈 README "승격 후")
+variable "db_backup_enabled" {
+  description = "Cloud SQL 자동 백업 + PITR"
+  type        = bool
+  default     = false
+}
+
+# 팀 규칙상 true. Cloud SQL 을 지울 때만 false 로 apply 한 뒤 destroy
+variable "db_deletion_protection" {
+  description = "Cloud SQL 삭제 보호 (Terraform + GCP API 양쪽)"
+  type        = bool
+  default     = true
+}

@@ -163,3 +163,32 @@ module "vpn" {
     { range = module.vpc.psa_cidr, description = "PSA (Cloud SQL, DMS)" },
   ]
 }
+
+# DR 대기 DB(Cloud SQL MySQL 8.4)·DMS 연속 복제·Secret Manager 항목 — 담당 ④ (part = data)
+# - DMS 는 VPN·RDS 복제 계정이 준비된 뒤 db_enable_dms = true 로 켬 (A7 [5]단계)
+module "db" {
+  source = "../../modules/gcp/db"
+
+  project       = var.project
+  env           = var.env
+  cloud         = module.naming.default_labels["cloud"]
+  dr_role       = module.naming.default_labels["dr_role"]
+  team          = var.team
+  owner         = var.owner
+  cost_center   = var.cost_center
+  managed_by    = var.managed_by
+  tier          = "db"
+  lifecycle_tag = var.lifecycle_tag
+  part          = "data"
+
+  region            = var.gcp_region
+  network_id        = module.vpc.network_id
+  psa_connection_id = module.vpc.psa_connection_id # PSA 연결 → Cloud SQL 생성 순서 보장
+
+  cloudsql_tier               = var.db_cloudsql_tier
+  enable_dms                  = var.db_enable_dms
+  rds_source_host             = var.db_rds_source_host
+  migration_job_desired_state = var.db_dms_desired_state
+  backup_enabled              = var.db_backup_enabled
+  deletion_protection         = var.db_deletion_protection
+}

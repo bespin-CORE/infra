@@ -56,3 +56,13 @@ wif_pool_name = "projects/<GCP_PROJECT_NUMBER>/locations/global/workloadIdentity
 #   { outside_ip = "<AWS 터널 a2 외부 IP>", vgw_inside_ip = "169.254.10.5", cgw_inside_ip = "169.254.10.6" },
 # ] # 터널 2개 (AWS 연결 1개, 12/8 팀 결정)
 # vpn_shared_secrets = ["<PSK a1>", "<PSK a2>"]
+
+# -----------------------------------------------------------------------------
+# modules/gcp/db — 순서: modules/gcp/db/README.md "구축 순서"
+# - 복제 계정 비밀번호는 여기 넣지 않음: Secret Manager vetcore-prod-db-repl 에 사람이 등록 (DMS 켜기 전)
+# -----------------------------------------------------------------------------
+# db_cloudsql_tier     = "db-custom-1-3840" # 성능 테스트로 확정, DMS 시작 전에 반영
+# db_enable_dms        = false              # VPN·RDS SG(PSA 대역)·복제 계정 준비 후 true
+# db_rds_source_host   = "<RDS 엔드포인트>"
+# db_dms_desired_state = "NOT_STARTED"      # verify 통과 후 "RUNNING"
+# db_backup_enabled    = false              # DMS 승격 직후 true (db_enable_dms = false 와 같이)
