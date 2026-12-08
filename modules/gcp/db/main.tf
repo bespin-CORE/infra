@@ -54,7 +54,7 @@ resource "google_sql_database_instance" "standby" {
       # 자동 확장으로 늘어난 크기를 되돌리지 않음
       settings[0].disk_size,
       # DMS 강등·승격이 바꾸는 복제 관련 값. 다른 팀원이 envs/gcp-prod 를 apply 해도 건드리지 않게 함
-      # TODO: 개인 계정 검증(강등 후·승격 후 plan)으로 목록 확정
+      # TODO: 팀 프로젝트 첫 DMS 실행에서 강등 후·승격 후 plan 으로 목록 확정 (README "확인 필요")
       master_instance_name,
       replica_configuration,
       instance_type,
