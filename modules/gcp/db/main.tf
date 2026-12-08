@@ -63,6 +63,8 @@ resource "google_sql_database_instance" "standby" {
       master_instance_name,
       replica_configuration,
       instance_type,
+      # DMS 가 시작하면 대상에 붙이는 라벨. 지우면 복제 중인 인스턴스를 patch 함 (2026-12-08 CDC 중 plan 에서 확인)
+      settings[0].user_labels["goog-dms-instance"],
     ]
   }
 }
