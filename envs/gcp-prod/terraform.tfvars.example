@@ -42,6 +42,6 @@ enable_cluster_resources = false
 # vpn_aws_vpc_cidr   = "10.10.0.0/20"
 # vpn_aws_tunnels = [ # envs/aws-prod: terraform output -json vpn_tunnels_for_gcp
 #   { outside_ip = "<AWS 터널 a1 외부 IP>", vgw_inside_ip = "169.254.10.1", cgw_inside_ip = "169.254.10.2" },
-#   ...
-# ]
-# vpn_shared_secrets = ["<PSK a1>", "<PSK a2>", "<PSK b1>", "<PSK b2>"]
+#   { outside_ip = "<AWS 터널 a2 외부 IP>", vgw_inside_ip = "169.254.10.5", cgw_inside_ip = "169.254.10.6" },
+# ] # 터널 2개 (AWS 연결 1개, 12/8 팀 결정)
+# vpn_shared_secrets = ["<PSK a1>", "<PSK a2>"]

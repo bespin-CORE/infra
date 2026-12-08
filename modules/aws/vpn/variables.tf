@@ -33,7 +33,7 @@ variable "gcp_router_asn" {
 }
 
 variable "connection_count" {
-  description = "VPN 연결 수. 2 = 터널 4개(99.99%, 권장), 1 = 터널 2개(99.9%)"
+  description = "VPN 연결 수. 1 = 터널 2개(GCP HA VPN 인터페이스 0 만 사용), 2 = 터널 4개(GCP 의 99.99% SLA 구성)"
   type        = number
   default     = 2
 
@@ -90,7 +90,7 @@ variable "inside_cidrs" {
 # 터널별 PSK. inside_cidrs 와 같은 순서. 코드·PR 에 넣지 않음
 # - AWS 규칙: 8~64자, 영문·숫자·.·_ 만, 0 으로 시작 불가
 variable "preshared_keys" {
-  description = "터널별 사전 공유 키 4개 (GCP shared_secrets 와 같은 값). VPN 연결을 만들 때만 필요"
+  description = "터널별 사전 공유 키, 터널 수(connection_count × 2)만큼 (GCP shared_secrets 와 같은 값). VPN 연결을 만들 때만 필요"
   type        = list(string)
   default     = []
   sensitive   = true

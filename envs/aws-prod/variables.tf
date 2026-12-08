@@ -378,9 +378,9 @@ variable "vpn_gcp_router_asn" {
 }
 
 variable "vpn_connection_count" {
-  description = "VPN 연결 수. 2 = 터널 4개(권장), 1 = 터널 2개. envs/gcp-prod 의 vpn_aws_tunnels 개수와 맞춤"
+  description = "VPN 연결 수. 1 = 터널 2개(12/8 팀 결정), 2 = 터널 4개. envs/gcp-prod 의 vpn_aws_tunnels 개수(연결 수 × 2)와 맞춤"
   type        = number
-  default     = 2
+  default     = 1
 }
 
 variable "vpn_gcp_interface_ips" {
@@ -390,13 +390,13 @@ variable "vpn_gcp_interface_ips" {
 }
 
 variable "vpn_inside_cidrs" {
-  description = "터널 내부 BGP /30 4개 [a1, a2, b1, b2]. GCP 쪽은 AWS 출력(tunnels_for_gcp)으로 받음"
+  description = "터널 내부 BGP /30 4개 [a1, a2, b1, b2] (연결 1개면 앞 2개 a1·a2 만 사용). GCP 쪽은 AWS 출력(tunnels_for_gcp)으로 받음"
   type        = list(string)
   default     = ["169.254.10.0/30", "169.254.10.4/30", "169.254.11.0/30", "169.254.11.4/30"]
 }
 
 variable "vpn_preshared_keys" {
-  description = "터널별 PSK [a1, a2, b1, b2]. 버킷 tfvars 로만 전달 (커밋 금지). envs/gcp-prod vpn_shared_secrets 와 같은 값"
+  description = "터널별 PSK, 터널 수만큼 (연결 1개면 [a1, a2]). 버킷 tfvars 로만 전달 (커밋 금지). envs/gcp-prod vpn_shared_secrets 와 같은 값"
   type        = list(string)
   default     = []
   sensitive   = true
