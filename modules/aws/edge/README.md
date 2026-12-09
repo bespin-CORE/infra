@@ -20,7 +20,7 @@
 | CloudFront | 캐시 정책 `/resources/*` (Host·쿼리만 캐시 키, 쿠키 제외) | – (prefix + `-pub-web-cp-static`) | 2차 |
 | 보안 그룹 | ALB SG 인바운드 443 ← CloudFront VPC origin 관리형 SG | – | 2차 |
 | 공지 페이지 | notice 버킷 정책 (이 배포의 OAC 만 읽기, HTTP 거부) | – | 2차 |
-| DNS | Alias A·AAAA (apex, www) → CloudFront | – | 2차 |
+| DNS | Alias A·AAAA (apex, www, health-aws) → CloudFront. health-aws 는 Route 53 헬스체크 전용 이름이라 단순 Alias 로 둠 (failover 레코드로 바꾸면 전환 뒤 GCP 를 검사하게 됨) | – | 2차 |
 | WAF | Web ACL (us-east-1, `CLOUDFRONT`) + S3 로그 설정, 배포에 연결 | `waf_web_acl` | 1차 (연결은 2차) |
 
 - ALB 는 이 모듈이 만들지 않습니다. gitops `overlays/aws-prod/ingress.yaml` 을 보고 LBC 가 만들고, 이 모듈은 이름(`alb`)으로 조회만 합니다.
