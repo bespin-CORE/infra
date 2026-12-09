@@ -118,6 +118,12 @@ variable "vpc_mgmt_vm_zone" {
   default     = null
 }
 
+variable "vpc_mgmt_install_k8s_tools" {
+  description = "관리 VM 최초 부팅 때 scripts/setup-mgmt-vm.sh 실행 (gcloud·gke-gcloud-auth-plugin·kubectl·helm·k9s·kustomize·kubeconform·argocd·mysql-client)"
+  type        = bool
+  default     = true
+}
+
 # -----------------------------------------------------------------------------
 # modules/gcp/vpn — AWS Site-to-Site VPN 연결 (값 전달 순서는 modules/gcp/vpn/README.md)
 # -----------------------------------------------------------------------------
