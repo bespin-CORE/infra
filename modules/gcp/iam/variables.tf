@@ -34,7 +34,7 @@ variable "eso_secret_ids" {
   default     = null
 
   validation {
-    condition     = var.eso_secret_ids == null || (length(var.eso_secret_ids) > 0 && alltrue([for s in coalesce(var.eso_secret_ids, []) : length(trimspace(s)) > 0]))
+    condition     = var.eso_secret_ids == null ? true : (length(var.eso_secret_ids) > 0 && alltrue([for s in var.eso_secret_ids : s == null ? false : trimspace(s) != ""]))
     error_message = "eso_secret_ids 는 null 이거나 비어 있지 않은 시크릿 ID 를 최소 1개 이상 포함해야 합니다."
   }
 }

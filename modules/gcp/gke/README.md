@@ -1,7 +1,13 @@
 # `modules/gcp/gke`
 
 - **담당:** EKS·GKE / **리뷰(부담당):** CI/CD
-- **적용 단계:** Phase 2 (`enable_cluster_resources = true`). 첫 적용은 `terraform apply -target=module.gke` 권장
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:1cadc4464497ff90284c24f4251a589e1f0f16712b4a28cef8bfe099e0972435 -->
+
+- **적용 단계:** Phase 2 (`enable_cluster_resources = true`). [gcp-prod 적용 순서](../../../envs/gcp-prod/README.md)에 따라 첫 적용은 `terraform apply -target=module.gke -target=module.iam` 으로 GKE 와 ESO Workload Identity 바인딩을 함께 생성합니다. 바인딩 생성이 완료된 뒤 ESO 를 설치하고, GitOps 부트스트랩으로 NEG 가 생성된 뒤 전체 `terraform apply` 를 실행합니다.
+
+<!-- /coderabbit-ai-generated:v1 -->
 - **선행:** `modules/gcp/vpc`(서브넷·보조 대역·Cloud NAT), `modules/gcp/iam`(노드 GSA)
 
 GCP DR(Pilot Light) 대기 클러스터입니다. **최소 구성**과 **`modules/aws/eks` 와 같은 구조**(클러스터 + 시스템 노드 + 앱 노드)를 목표로 합니다.
