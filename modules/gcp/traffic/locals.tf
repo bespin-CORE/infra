@@ -38,9 +38,14 @@ locals {
 
   # 인덱스가 아니라 이름 키(기본 도메인 = "apex", SAN = 접두사)로 DNS 인증·Map Entry 를 만듦
   # - 접두사를 추가·삭제해도 다른 도메인의 리소스 키가 밀리지 않음
-  # - 리소스 이름 길이(63자)·문자 규칙은 variables.tf 의 san_prefixes 검증으로 보장
   cert_domain_map = merge(
     { apex = var.domain_name },
     { for prefix in local.san_prefixes_sorted : prefix => "${prefix}.${var.domain_name}" }
   )
+
+  # DNS 인증·Map Entry 리소스 이름 (키를 끝에 붙임)
+  # - 이름 길이는 project 길이 + 접두사 길이로 정해지므로 main.tf precondition 에서 63자 이하인지 확인
+  cert_dnsauth_names   = { for key, domain in local.cert_domain_map : key => "${local.n.gcp_cert_dnsauth}-${key}" }
+  cert_map_entry_names = { for key, domain in local.cert_domain_map : key => "${local.n.gcp_cert_map}-${key}" }
+  cert_name_max_length = 63
 }

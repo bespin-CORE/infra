@@ -64,9 +64,17 @@ resource "google_certificate_manager_dns_authorization" "this" {
   for_each = local.cert_domain_map
 
   project = var.gcp_project_id
-  name    = "${local.n.gcp_cert_dnsauth}-${each.key}"
+  name    = local.cert_dnsauth_names[each.key]
   domain  = each.value
   labels  = local.labels
+
+  lifecycle {
+    # project(최대 16자)와 san_prefixes 길이 조합에 따라 이름이 길어질 수 있어 plan 단계에서 차단
+    precondition {
+      condition     = length(local.cert_dnsauth_names[each.key]) <= local.cert_name_max_length
+      error_message = "DNS 인증 이름 ${local.cert_dnsauth_names[each.key]} 이 ${local.cert_name_max_length}자를 넘습니다. san_prefixes 접두사를 줄이세요."
+    }
+  }
 }
 
 resource "google_certificate_manager_certificate" "this" {
@@ -90,11 +98,18 @@ resource "google_certificate_manager_certificate_map_entry" "this" {
   for_each = local.cert_domain_map
 
   project      = var.gcp_project_id
-  name         = "${local.n.gcp_cert_map}-${each.key}"
+  name         = local.cert_map_entry_names[each.key]
   map          = google_certificate_manager_certificate_map.this.name
   certificates = [google_certificate_manager_certificate.this.id]
   hostname     = each.value
   labels       = local.labels
+
+  lifecycle {
+    precondition {
+      condition     = length(local.cert_map_entry_names[each.key]) <= local.cert_name_max_length
+      error_message = "Certificate Map Entry 이름 ${local.cert_map_entry_names[each.key]} 이 ${local.cert_name_max_length}자를 넘습니다. san_prefixes 접두사를 줄이세요."
+    }
+  }
 }
 
 # -----------------------------------------------------------------------------

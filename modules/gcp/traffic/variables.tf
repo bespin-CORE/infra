@@ -19,12 +19,12 @@ variable "san_prefixes" {
   default     = ["www"]
 
   # 접두사가 DNS 인증·Map Entry 리소스 이름 끝에 그대로 붙음
-  # (<prefix>-pub-web-cert-dnsauth-<접두사>, 63자 제한 → 접두사 20자 이하)
+  # - 여기서는 문자 규칙만 확인하고, 전체 이름 길이(project 길이 포함)는 main.tf precondition 에서 확인
   validation {
     condition = alltrue([
-      for prefix in var.san_prefixes : can(regex("^[a-z]([a-z0-9-]{0,18}[a-z0-9])?$", prefix))
+      for prefix in var.san_prefixes : can(regex("^[a-z]([a-z0-9-]*[a-z0-9])?$", prefix))
     ])
-    error_message = "san_prefixes 는 소문자로 시작하는 20자 이하 DNS 라벨(소문자·숫자·하이픈, 하이픈으로 끝나지 않음)이어야 합니다."
+    error_message = "san_prefixes 는 소문자로 시작하는 DNS 라벨(소문자·숫자·하이픈, 하이픈으로 끝나지 않음)이어야 합니다."
   }
 
   validation {
