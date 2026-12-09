@@ -232,6 +232,17 @@ resource "google_container_node_pool" "app" {
     labels          = local.node_role_app
     resource_labels = local.node_vm_labels
 
+    # true 면 톨러레이션 없는 파드(kube-dns 등 kube-system)는 np-app 노드에 못 올라옴
+    # → replicas=0 복귀 시 Cluster Autoscaler 가 np-app 노드를 0대로 안전하게 축소
+    dynamic "taint" {
+      for_each = var.np_app_taint ? [1] : []
+      content {
+        key    = "node-role"
+        value  = "app"
+        effect = "NO_SCHEDULE"
+      }
+    }
+
     workload_metadata_config {
       mode = "GKE_METADATA"
     }

@@ -252,3 +252,31 @@ variable "traffic_cloud_armor_policy_self_link" {
   type        = string
   default     = null
 }
+
+# -----------------------------------------------------------------------------
+# modules/gcp/gke (gke_ 접두사) — 설명: modules/gcp/gke/README.md
+# -----------------------------------------------------------------------------
+
+variable "gke_np_system_enabled" {
+  description = "false 면 np-system 노드 0대 (EKS eks_ng_system_enabled 대응). Cloud NAT 를 끄기 전에 먼저 내림"
+  type        = bool
+  default     = true
+}
+
+variable "gke_np_app_min_node_count" {
+  description = "np-app 최소 노드 수 (Cluster Autoscaler). Pilot Light 평소 0대 유지"
+  type        = number
+  default     = 0
+}
+
+variable "gke_np_app_max_node_count" {
+  description = "np-app 최대 노드 수 (Cluster Autoscaler). 파드 대역 /20 기준 최대 15"
+  type        = number
+  default     = 6
+}
+
+variable "gke_deletion_protection" {
+  description = "GKE 클러스터 삭제 보호 (내릴 때는 먼저 false 로 apply)"
+  type        = bool
+  default     = true
+}

@@ -16,7 +16,7 @@ GCP DR(Pilot Light) 대기 클러스터입니다. **최소 구성**과 **`module
 | 인증 | Workload Identity (`<project>.svc.id.goog`), 노드는 `GKE_METADATA` |
 | 로그·지표 | Cloud Logging(SYSTEM + WORKLOADS), Cloud Monitoring(SYSTEM), Managed Prometheus 끔 |
 | 노드 `np-system` | 1대 고정, `node-role=system` 라벨, 테인트 토글(기본 끔), Shielded VM, COS_CONTAINERD, pd-balanced 30GB |
-| 노드 `np-app` | Cluster Autoscaler `min 0 / max 6`(기본값), `node-role=app` 라벨. 평시 0대 유지 |
+| 노드 `np-app` | Cluster Autoscaler `min 0 / max 6`(기본값), `node-role=app` 라벨, `node-role=app:NoSchedule` 테인트(기본 켬). 평시 0대 유지 |
 
 만들지 않는 것: 노드 자동 프로비저닝(NAP), Karpenter·KEDA·Argo Rollouts·LB Controller·모니터링 스택 (gitops `platform/gcp` 는 Argo CD·ESO 만)
 

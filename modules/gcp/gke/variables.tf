@@ -174,6 +174,12 @@ variable "np_app_max_node_count" {
   }
 }
 
+variable "np_app_taint" {
+  description = "true 면 node-role=app:NoSchedule 테인트. kube-system 파드가 np-app 에 올라가 0대 축소를 막는 것을 방지 (gitops overlays/gcp-prod toleration 필요)"
+  type        = bool
+  default     = true
+}
+
 variable "node_disk_size_gb" {
   description = "노드 부트 디스크 크기 (EKS ng_system_disk_size 와 같은 30GB)"
   type        = number
