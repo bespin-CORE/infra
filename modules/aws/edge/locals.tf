@@ -93,11 +93,14 @@ locals {
   }
 
   # CloudFront 를 가리키는 Alias 레코드 (apex + cf_san_prefixes)
-  cf_aliases = concat([var.domain_name], local.cf_sans)
+  # - create_apex_www_alias = false 면 apex·www 는 빼고 만듦 (aws/traffic 의 failover 레코드가 맡음)
+  # - CloudFront 대체 도메인(cf_aliases)에서는 빼지 않음: failover Primary 가 여전히 이 배포를 가리킴
+  cf_aliases          = concat([var.domain_name], local.cf_sans)
+  cf_alias_skip_names = var.create_apex_www_alias ? [] : [var.domain_name, "www.${var.domain_name}"]
   cf_alias_records = merge([
     for name in local.cf_aliases : {
       "${name}_A"    = { name = name, type = "A" }
       "${name}_AAAA" = { name = name, type = "AAAA" }
-    }
+    } if !contains(local.cf_alias_skip_names, name)
   ]...)
 }

@@ -20,7 +20,7 @@
 | CloudFront | 캐시 정책 `/resources/*` (Host·쿼리만 캐시 키, 쿠키 제외) | – (prefix + `-pub-web-cp-static`) | 2차 |
 | 보안 그룹 | ALB SG 인바운드 443 ← CloudFront VPC origin 관리형 SG | – | 2차 |
 | 공지 페이지 | notice 버킷 정책 (이 배포의 OAC 만 읽기, HTTP 거부) | – | 2차 |
-| DNS | Alias A·AAAA (apex, www, health-aws) → CloudFront. health-aws 는 Route 53 헬스체크 전용 이름이라 단순 Alias 로 둠 (failover 레코드로 바꾸면 전환 뒤 GCP 를 검사하게 됨) | – | 2차 |
+| DNS | Alias A·AAAA (apex, www, health-aws) → CloudFront. health-aws 는 Route 53 헬스체크 전용 이름이라 단순 Alias 로 둠 (failover 레코드로 바꾸면 전환 뒤 GCP 를 검사하게 됨). `create_apex_www_alias = false` 면 apex·www 는 만들지 않음 (aws/traffic failover 레코드가 맡음) | – | 2차 |
 | WAF | Web ACL (us-east-1, `CLOUDFRONT`) + S3 로그 설정, 배포에 연결 | `waf_web_acl` | 1차 (연결은 2차) |
 
 - ALB 는 이 모듈이 만들지 않습니다. gitops `overlays/aws-prod/ingress.yaml` 을 보고 LBC 가 만들고, 이 모듈은 이름(`alb`)으로 조회만 합니다.
@@ -46,6 +46,21 @@ aws elbv2 describe-target-health --target-group-arn <Ingress 타깃 그룹 ARN> 
 
 Alias 레코드는 ALB SG 인바운드(CloudFront → 443)와 공지 버킷 정책이 끝난 뒤에 만들어집니다 (`depends_on`).
 같은 이름 레코드가 영역에 이미 있으면 덮어쓰지 않고 실패합니다 (`allow_overwrite = false`).
+
+## DR failover 레코드로 넘기기 (`create_apex_www_alias`)
+
+Route 53 은 같은 이름·타입에 단순 레코드와 failover 레코드를 같이 둘 수 없습니다.
+그래서 apex·www 를 aws/traffic 의 failover 레코드(apex Primary → CloudFront / Secondary → GCP LB, www → apex Alias)로 넘길 때는
+이 모듈이 만든 apex·www Alias 를 먼저 지워야 합니다. 한 번의 apply 로 하면 삭제·생성 순서가 보장되지 않아 두 번에 나눕니다.
+
+1. 조용한 시간에 진행 (두 apply 사이 수 분 동안 apex·www 가 응답하지 않음)
+2. `create_apex_www_alias = false` 로 바꾼 뒤 `terraform apply -target=module.edge` → apex·www A·AAAA 삭제
+3. 바로 이어서 전체 apply → traffic 의 failover 레코드 생성
+4. 확인: `dig +short bespin-core.cloud`, `curl -I https://www.bespin-core.cloud`
+
+- 레코드가 없는 동안 조회한 리졸버는 "없음" 응답을 SOA 의 negative TTL(기본 900초) 동안 캐시합니다. 영향을 줄이려면 15분 이상 전에 SOA TTL 을 낮춰 둡니다.
+- CloudFront 대체 도메인·인증서는 그대로라 배포 변경은 없습니다.
+- 되돌릴 때는 반대 순서 (traffic failover 레코드 삭제 → `create_apex_www_alias = true` apply).
 
 ## 끄기·삭제 순서
 

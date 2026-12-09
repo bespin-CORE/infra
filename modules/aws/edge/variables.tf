@@ -66,6 +66,17 @@ variable "create_cloudfront" {
   default     = false
 }
 
+variable "create_apex_www_alias" {
+  description = <<-EOT
+    true(기본): apex·www Alias A·AAAA 를 이 모듈이 만듦.
+    false: apex·www 레코드를 만들지 않음 → aws/traffic 의 DR failover 레코드(apex Primary/Secondary, www → apex)가 맡음.
+    CloudFront 대체 도메인·인증서에는 계속 포함되고, health-aws 등 나머지 Alias 는 그대로 만듦.
+    true → false 전환은 apply 를 두 번에 나눔 (README "DR failover 레코드로 넘기기")
+  EOT
+  type        = bool
+  default     = true
+}
+
 # -----------------------------------------------------------------------------
 # 운영 도구 내부 진입 (ops.tf, B안)
 # -----------------------------------------------------------------------------

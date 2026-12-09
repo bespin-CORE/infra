@@ -37,6 +37,11 @@ output "cloudfront_domain_name" {
   value       = one(aws_cloudfront_distribution.main[*].domain_name)
 }
 
+output "cloudfront_hosted_zone_id" {
+  description = "CloudFront Alias 대상 호스팅 영역 ID (create_cloudfront = false 면 null). aws/traffic failover Primary Alias 에 사용"
+  value       = one(aws_cloudfront_distribution.main[*].hosted_zone_id)
+}
+
 # -----------------------------------------------------------------------------
 # 운영 도구 내부 진입 (ops.tf)
 # -----------------------------------------------------------------------------
