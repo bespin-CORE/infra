@@ -44,6 +44,7 @@ wif_pool_name = "projects/<GCP_PROJECT_NUMBER>/locations/global/workloadIdentity
 # vpc_mgmt_vm_zone           = null      # null = <gcp_region>-a
 # vpc_mgmt_vm_machine_type   = "e2-small"
 # vpc_mgmt_vm_desired_status = null      # null = 전원 상태를 Terraform 이 관리하지 않음
+# vpc_mgmt_install_k8s_tools = true      # 관리 VM 최초 부팅 때 scripts/setup-mgmt-vm.sh 실행
 
 # -----------------------------------------------------------------------------
 # modules/gcp/vpn — 2단계. 아래 두 값은 AWS apply 뒤에 채움 (PSK 는 커밋 금지, 버킷 tfvars 에만)

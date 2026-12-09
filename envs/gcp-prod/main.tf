@@ -128,6 +128,7 @@ module "vpc" {
   mgmt_vm_zone           = var.vpc_mgmt_vm_zone
   mgmt_vm_machine_type   = var.vpc_mgmt_vm_machine_type
   mgmt_vm_desired_status = var.vpc_mgmt_vm_desired_status
+  mgmt_vm_startup_script = var.vpc_mgmt_install_k8s_tools ? file("${path.module}/../../scripts/setup-mgmt-vm.sh") : null
 }
 
 # HA VPN ↔ AWS Site-to-Site VPN (BGP) — 담당 ① (part = network)
