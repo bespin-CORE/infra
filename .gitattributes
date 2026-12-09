@@ -3,3 +3,4 @@
 #   → CRLF 로 체크아웃한 사람이 apply 하면 S3 에 CRLF 본이 올라가, LF 로 보는 CI drift 검사에서 항상 차이가 남
 modules/aws/edge/notice/index.html text eol=lf
 modules/gcp/traffic/notice/index.html text eol=lf
+scripts/probe-victoria-metrics.sh text eol=lf

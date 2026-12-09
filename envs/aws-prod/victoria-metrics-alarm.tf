@@ -83,8 +83,12 @@ resource "aws_ssm_association" "victoria_metrics_probe" {
       file("${path.module}/../../scripts/probe-victoria-metrics.sh"),
       "VICTORIA_METRICS_PROBE"
     ])
-    executionTimeout = "90"
+    # 2 x (60s + 2s) for AWS CLI, 2 x (25s + 2s) for kubectl,
+    # and 3s between queries leave 44s for setup, parsing, and cleanup.
+    executionTimeout = "225"
   }
+
+  tags = local.victoria_metrics_probe_tags
 
   depends_on = [aws_iam_role_policy.victoria_metrics_probe]
 }
@@ -101,8 +105,8 @@ resource "aws_cloudwatch_metric_alarm" "victoria_metrics_probe" {
   threshold           = 1
   statistic           = "Minimum"
   period              = 1800
-  evaluation_periods  = 1
-  datapoints_to_alarm = 1
+  evaluation_periods  = 3
+  datapoints_to_alarm = 2
   treat_missing_data  = "breaching"
 
   dimensions = {

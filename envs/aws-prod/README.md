@@ -76,19 +76,25 @@ kubectl get nodes                      # 3) No resources found 확인
 아직 없는 리소스를 조회하는 `data` 소스는 그 리소스를 만드는 단계에서 함께 추가합니다.
 ## VictoriaMetrics 독립 가용성 알람 (#10)
 
-기본값은 `victoria_metrics_probe = null`입니다. Phase 2에서 기존 관리 EC2에 SSM State Manager association을 붙이면 30분마다 EKS 프라이빗 API의 Service proxy를 통해 `monitoring/victoria-metrics`의 HTTP 8428에 `/api/v1/query?query=vector(1)`을 요청합니다. 정상 API 응답은 `1`, 서비스·쿼리·EKS API 실패는 `0`으로 기록합니다. 관리 EC2의 기존 SSM 및 EKS 액세스를 사용하며 추가 IAM 권한은 `us-east-1`의 이 CloudWatch 네임스페이스로 제한합니다. [State Manager 최소 주기](https://docs.aws.amazon.com/systems-manager/latest/userguide/reference-cron-and-rate-expressions.html#reference-cron-and-rate-expressions-associations)
+기본값은 `victoria_metrics_probe = null`입니다. Phase 2에서 기존 관리 EC2에 SSM State Manager association을 붙이면 30분마다 EKS 프라이빗 API의 Service proxy를 통해 `monitoring/victoria-metrics`의 HTTP 8428에 `/api/v1/query?query=vector(1)`을 요청합니다. 정상 API 응답은 `1`, EKS Service proxy 쿼리 두 번이 모두 실패하면 `0`을 기록합니다. 도구 또는 kubeconfig 준비 실패는 SSM 실행 오류와 heartbeat 누락으로 확인합니다. CloudWatch 게시 오류도 SSM 실행 오류로 남습니다. 관리 EC2의 기존 SSM 및 EKS 액세스를 사용하며 추가 IAM 권한은 `us-east-1`의 이 CloudWatch 네임스페이스로 제한합니다. [State Manager 최소 주기](https://docs.aws.amazon.com/systems-manager/latest/userguide/reference-cron-and-rate-expressions.html#reference-cron-and-rate-expressions-associations)
 
 | 항목 | 값 |
 | --- | --- |
 | 프로브 실행 위치 | 서울 AWS 운영 관리 EC2, `vetcore-aws-prod-pri-app-eks` |
 | CloudWatch 리전과 메트릭 | `us-east-1`, `VetCore/Observability` / `VictoriaMetricsQueryReachable` |
 | 차원 | `ClusterName=vetcore-aws-prod-pri-app-eks`, `Target=monitoring/victoria-metrics` |
-| 알람 | `vetcore-prod-victoria-metrics-availability`, 30분 Minimum < 1, 1/1, `treat_missing_data = "breaching"` |
+| 알람 | `vetcore-prod-victoria-metrics-availability`, 30분 Minimum < 1, 2/3, `treat_missing_data = "breaching"` |
 | 알림 | ALARM 전이 시 CloudWatch → 기존 `us-east-1` SNS → Amazon Q Developer in chat applications → Slack `#vetcore-alerts-critical`. 최초 생성 시 SNS 액션 기본 비활성 |
 
 VictoriaMetrics 서버 또는 Service 응답이 끊어지면 Grafana, Prometheus Agent, Fluent Bit를 중지한 상태에서도 `0`으로 감지할 수 있습니다. 수집 에이전트나 Grafana만 중지되어 쿼리가 계속 성공하면 이 알람은 정상으로 유지됩니다. 상수 쿼리는 시계열 수집·쓰기·보존 및 클러스터 내부 DNS를 검사하지 않습니다. EKS API 인증과 Service proxy 경로 문제도 `0`을 만들므로 SSM 실행 기록과 함께 조사합니다.
 
-관리 EC2, SSM Agent, 서울 SSM 스케줄 또는 CloudWatch 전송 경로가 멈추면 지표가 비게 됩니다. 생성 직후 첫 샘플이 오기 전에도 ALARM이 될 수 있습니다. 실행 중 샘플이 끊기면 CloudWatch가 최근 평가 범위의 실측값을 먼저 사용하고, 정상값이 평가 범위에서 벗어나면 결측을 위반으로 처리합니다. 따라서 전송 누락 감지는 30분을 넘길 수 있고 짧은 장애는 샘플 사이에 지나갈 수 있습니다. 서울 리전 장애는 버지니아 CloudWatch와 SNS가 살아 있는 경우 결측으로 감지할 수 있습니다. 버지니아 CloudWatch·SNS 또는 Slack 전달 경로까지 장애가 나면 알림 전달은 보장되지 않습니다. [CloudWatch 결측 평가](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/alarms-and-missing-data.html)
+30분은 State Manager association의 최소 주기입니다. CloudWatch는 30분 구간 3개(명목상 90분)의 이동 창을 매분 평가합니다. 정상 데이터가 나머지 두 구간에 있으면 한 구간의 실패나 누락은 허용합니다. 정상적인 실행·게시 간격에서 지속적인 쿼리 장애는 두 번째 위반 샘플이 평가에 들어갈 때 감지합니다. 장애 시작 시점에 따라 대략 30~60분에 실행·게시·평가 지연이 더해지며, 샘플이 같은 구간에 몰리거나 짧은 장애가 샘플 사이에 지나가면 결과가 달라질 수 있습니다. [CloudWatch 알람 평가](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/alarm-evaluation.html)
+
+관리 EC2, SSM Agent, 스케줄 또는 전송 경로가 멈추면 heartbeat가 비게 됩니다. CloudWatch는 결측 시 추가 과거 구간에서 실측값을 먼저 가져오고, 실측값이 3개 미만일 때만 필요한 결측을 위반으로 채웁니다. 따라서 마지막 정상값 이후 두 주기보다 늦게 ALARM이 될 수 있고 정확한 감지 시간은 보장되지 않습니다. 초기 샘플이 오기 전에도 ALARM이 될 수 있습니다. 서울 리전 장애는 버지니아 CloudWatch와 SNS가 살아 있는 경우 결측으로 감지할 수 있습니다. 버지니아 CloudWatch·SNS 또는 Slack 전달 경로까지 장애가 나면 알림 전달은 보장되지 않습니다. [CloudWatch 결측 평가](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/alarms-and-missing-data.html)
+
+AWS CLI는 standard 모드에서 호출당 최대 3회(최초 호출 포함) 시도하며 kubeconfig 획득과 지표 게시를 각각 60초(종료 유예 2초)로 제한합니다. 쿼리는 최대 25초(종료 유예 2초)씩 실행하며 첫 실패 후 3초 뒤 한 번 재시도합니다. 총 181초의 외부 호출·재시도 예산을 두고 SSM 실행 제한은 225초로 설정합니다.
+
+기존 SNS 토픽 정책은 CloudWatch의 SourceArn을 `vetcore-prod-victoria-metrics-availability` 알람 ARN으로 제한합니다. 이 발행 권한을 유지하기 위해 기존 이름을 사용합니다.
 
 **근거.** GitOps의 고정 Helm 차트 0.52.0을 렌더링하면 `monitoring/victoria-metrics`는 포트 이름 `http`, 포트 8428인 headless ClusterIP Service입니다. Prometheus Agent는 이 Service로 remote write하고 Grafana가 조회합니다. Fluent Bit 설정은 CloudWatch Logs 전송용입니다. 두 저장소의 검토 범위에 VictoriaMetrics 가용성을 생산하는 Container Insights 설정이나 지표 정의가 없었습니다. EKS와 관리 EC2 구성은 [EKS 모듈](../../modules/aws/eks/main.tf)과 [VPC 모듈](../../modules/aws/vpc/main.tf)에 있습니다. [GitOps 모니터링 경로](https://github.com/bespin-CORE/gitops/tree/d8a0227b6346c2dcdfa7aed42114875a71dbe656/platform/aws), [Kubernetes Service proxy 구현](https://github.com/kubernetes/kubernetes/blob/v1.35.0/pkg/registry/core/service/storage/storage.go)
 
@@ -96,5 +102,11 @@ VictoriaMetrics 서버 또는 Service 응답이 끊어지면 Grafana, Prometheus
 
 1. Amazon Q Developer in chat applications 콘솔에서 승인된 Slack 워크스페이스의 기존 `#vetcore-alerts-critical` 채널 구성을 엽니다. 채널 ID와 Amazon Q 앱의 채널 접근 권한을 확인하고, 알림 목록에 표시된 기존 `us-east-1` SNS 토픽을 확인합니다. [Slack 채널 구성](https://docs.aws.amazon.com/chatbot/latest/adminguide/slack-setup.html)
 2. `us-east-1` SNS 콘솔에서 같은 표준 토픽의 ARN과 Amazon Q 구독이 확인 완료 상태인지 확인합니다. 토픽 정책이 해당 CloudWatch 알람의 `SNS:Publish`를 허용하는지 확인합니다. 고객 관리형 KMS 키를 사용하면 CloudWatch에 필요한 키 권한도 확인합니다. [SNS 토픽 정책](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/Notify_Users_Alarm_Changes.html)
-3. 적용 승인 후 Phase 2 tfvars의 `victoria_metrics_probe.sns_topic_arn`에 확인된 ARN을 넣고 `actions_enabled = false`로 시작합니다. 기존 EC2에서 SSM과 `aws`, `kubectl`, `python3`가 사용 가능해야 합니다. SSM 실행 기록과 위 차원의 `1` 샘플, 알람의 `OK` 상태를 확인합니다.
+3. 적용 승인 후 Phase 2 tfvars의 `victoria_metrics_probe.sns_topic_arn`에 확인된 ARN을 넣고 `actions_enabled = false`로 시작합니다. 기존 EC2에서 SSM과 `aws`, `kubectl`, `python3`, `timeout`, `mktemp`가 사용 가능해야 합니다. `vpc_mgmt_install_k8s_tools`를 끈 경우에도 기존 설치로 도구를 제공할 수 있습니다. SSM 실행 기록과 위 차원의 `1` 샘플, 알람의 `OK` 상태를 확인합니다.
 4. `actions_enabled = true`로 바꿉니다. 초기 부트스트랩의 ALARM에서 회복한 뒤 켜면 다음 ALARM 전이부터 전달됩니다. 수신 경로의 실제 전송 검증은 별도 승인 후 진행합니다.
+
+### 계획된 종료와 복구
+
+1. 노드 또는 NAT를 내리기 전에 Phase 2의 `victoria_metrics_probe.actions_enabled = false` 변경을 별도 승인·적용하고, `us-east-1` CloudWatch에서 알람 액션이 비활성 상태인지 확인합니다. 알람 상태 평가는 계속되며 종료 중에는 ALARM으로 전이할 수 있습니다.
+2. NAT와 워크로드를 복구한 뒤 SSM 실행 성공, 복구 이후 연속 주기의 `1` heartbeat 및 알람 `OK`를 확인합니다. 이전에 액션을 켜 두었다면 별도 승인·적용으로 `actions_enabled = true`를 복원합니다.
+3. Phase 1로 전환할 때는 액션을 끈 뒤 Phase 2를 유지한 상태에서 운영 tfvars의 `victoria_metrics_probe` 블록을 제거하거나 `null`로 설정합니다. 승인된 Phase 2 plan에서 프로브 IAM 정책·SSM association·알람 제거를 확인하고 적용한 뒤, 기존 Phase 축소 절차와 `phase_down_guard`를 따라 Phase 1을 계획합니다. 야간 노드·NAT 종료만 하는 경우 프로브 설정을 제거할 필요가 없습니다.
