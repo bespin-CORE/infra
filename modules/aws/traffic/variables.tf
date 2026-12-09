@@ -103,7 +103,8 @@ variable "gcp_lb_ip" {
   default     = null
 
   validation {
-    condition     = var.gcp_lb_ip == null || can(cidrhost("${var.gcp_lb_ip}/32", 0))
+    # cidrnetmask 는 IPv4 전용 (cidrhost 는 IPv6 도 통과시킴). A 레코드 값이라 IPv4 만 허용
+    condition     = var.gcp_lb_ip == null || can(cidrnetmask("${var.gcp_lb_ip}/32"))
     error_message = "gcp_lb_ip 는 IPv4 주소여야 합니다."
   }
 }

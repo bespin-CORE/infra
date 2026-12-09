@@ -44,11 +44,13 @@ Route 53 은 같은 이름·타입에 단순 레코드와 failover 레코드를 
 ```bash
 make plan DIR=envs/aws-prod OUT=switch.tfplan \
   EXTRA="-var=enable_cluster_resources=true -var=traffic_dr_failover_active=true -var=traffic_dr_failover_confirm=SWITCH-TO-GCP"
-# 변경: aws_route53_health_check.failover invert_healthcheck false → true (1 change) 만 있어야 함
+# 기대 plan: 0 to add, 2 to change, 0 to destroy
+#   - aws_route53_health_check.failover  invert_healthcheck false → true   (AWS 리소스 변경은 이것 하나)
+#   - terraform_data.dr_switch_guard     input false → true                 (state 전용, AWS 변경 없음)
 terraform -chdir=envs/aws-prod apply switch.tfplan
 ```
 
 - `dr_failover_active = true` 만 넣으면 `dr_switch_guard` precondition 으로 plan 실패
 - 전환 상태에서 다른 apply 를 할 때도 같은 두 `-var` 를 붙여야 함 (빠뜨리면 plan 에 invert true → false = 복귀가 보임)
-- 복귀: 두 `-var` 없이 plan → invert false 로 돌아가는 1 change 확인 후 apply
+- 복귀: 두 `-var` 없이 plan → 위와 반대로 2 change(헬스체크 invert true → false, 가드 input true → false) 확인 후 apply. AWS 리소스 변경은 헬스체크 하나뿐이어야 함
 - 콘솔에서 헬스체크를 직접 바꾸면 다음 plan 에 drift 로 보임 (drift.yml 로 확인)
