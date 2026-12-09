@@ -21,10 +21,10 @@ GCP DR 대기 DB: Cloud SQL MySQL 8.4 (Enterprise, 단일 존, 사설 IP만) + G
   - PSA 대역·비공개 서비스 연결·커스텀 경로 내보내기: `modules/gcp/vpc`
   - Cloud Router PSA 대역 광고: `modules/gcp/vpn` (`envs/gcp-prod` 의 `extra_advertised_ranges`)
 - AWS: VPN 터널·BGP UP, envs/aws-prod tfvars에 vpn_gcp_psa_cidr = "10.30.0.0/20"
-- RDS (관리 EC2에서 사람이 실행): binlog 보존 72시간, 복제 계정 `vetcore_repl`
+- RDS (관리 EC2에서 사람이 실행): binlog 보존 24시간 (VPN·복제 크리티컬 알람으로 즉시 대응 전제, 근거는 `docs/DB 규칙.md` 8장), 복제 계정 `vetcore_repl`
 
 ```sql
-CALL mysql.rds_set_configuration('binlog retention hours', 72);
+CALL mysql.rds_set_configuration('binlog retention hours', 24);
 CREATE USER 'vetcore_repl'@'%' IDENTIFIED BY '<비밀번호>';
 GRANT REPLICATION SLAVE, REPLICATION CLIENT, SELECT, SHOW VIEW, EXECUTE, TRIGGER, LOCK TABLES, RELOAD ON *.* TO 'vetcore_repl'@'%';
 ```
@@ -96,6 +96,7 @@ PSA 대역 이름은 입력으로 받지 않고 naming 값(`vetcore-gcp-prod-sec
    - RDS 원본은 시작 시점에 쓰기가 없어야 함 (DMS 문서: 1분 미만 쓰기 중단, 쓰기가 계속되면 `Timeout waiting for no write traffic on the source`)
 7. CDC 진입 후 앱 계정 생성 (복제 시작 중에는 409). 2번과 같이 만들고 바로 프롬프트로 비밀번호 설정 → GCP Secret Manager `vetcore-prod-db-app` 값 등록
    `gcloud sql users create vetcore_app --host=% --instance=<instance_name>` → `gcloud sql users set-password vetcore_app --host=% --instance=<instance_name> --prompt-for-password`
+   - CDC 중(`READ_REPLICA_INSTANCE`)에도 생성·비밀번호 설정 됨 (2026-12-09 확인). DMS 상태 영향 없음
    - 시크릿 값은 JSON: `MYSQL_URL`(AWS 값에서 호스트만 Cloud SQL 사설 IP 로), `MYSQL_USER`, `MYSQL_PASS`(AWS 와 같음)
 8. **CDC 중 `terraform plan` = 변경 없음** 확인
 
@@ -155,6 +156,7 @@ PSA 대역 이름은 입력으로 받지 않고 naming 값(`vetcore-gcp-prod-sec
   - 승격 후: 미확인
 - [ ] 승격 후 세 줄 변경 plan 이 "삭제 3개 + 변경 1개" 뿐인지, apply 소요 시간 (DMS 삭제·사양 변경 재시작 포함, RTO 40분 안에 드는지)
 - [ ] 평소 사양(1 vCPU)으로 부하 중 CDC 지연이 RPO 60초 안인지 (넘으면 평소 사양을 올림)
-- [ ] VPN 경유 실측값 (전체 적재, CDC 진입, DML·DDL 지연)
+- [x] VPN 경유 실측값 (전체 적재, CDC 진입, DML·DDL 지연)
   - 2026-12-08: `start` 요청 08:58:07 → `STARTING` → `FULL_DUMP` 09:00:12 (약 2분) → **CDC 09:09:34 (시작부터 약 11분 30초, 전체 적재 약 9분 20초)**. 유휴 상태 `replica_lag` 0초
-  - DML·DDL 지연은 아직 안 잼
+  - 2026-12-09 (AWS 관리 EC2에서 RDS에 쓰고 Cloud SQL 조회, 유휴 상태): **DML 86~90ms (5회), DDL(`ADD COLUMN`) 80ms**. 측정값에 mysql 접속 시간 포함 → 실제 지연은 이보다 작음. 새로 만든 DB·`DROP DATABASE`도 넘어감
+  - 2026-12-09 쓰기 부하 (같은 방식, 동시 50연결로 INSERT 1000건 = 약 15.8초, 초당 약 63건): **쓰기 끝 직후 81ms 안에 1000건 전부 반영**, 구간 내 `replica_lag`·`seconds_behind_master` 0초. 쓰기 속도는 EC2가 건마다 새로 접속하는 비용 때문이고 RDS CPU는 약 5%
