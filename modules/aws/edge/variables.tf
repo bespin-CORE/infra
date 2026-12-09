@@ -9,9 +9,9 @@ variable "domain_name" {
 }
 
 variable "cf_san_prefixes" {
-  description = "CloudFront 인증서(us-east-1)·Alias 레코드에 추가할 이름. 예: www → www.<도메인>"
+  description = "CloudFront 인증서(us-east-1)·대체 도메인·Alias 레코드에 추가할 이름. 예: www → www.<도메인>. health-aws 는 Route 53 헬스체크 전용 이름(단순 Alias 유지, failover 금지)"
   type        = list(string)
-  default     = ["www"]
+  default     = ["www", "health-aws"]
 }
 
 variable "alb_san_prefixes" {
