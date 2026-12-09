@@ -134,6 +134,21 @@ output "traffic_notice_bucket_arn" {
   value       = module.traffic.notice_bucket_arn
 }
 
+output "traffic_health_check_alarm_id" {
+  description = "알람용 Route 53 헬스체크 ID (⑤ us-east-1 CloudWatch 알람 대상)"
+  value       = module.traffic.health_check_alarm_id
+}
+
+output "traffic_health_check_failover_id" {
+  description = "전환용 Route 53 헬스체크 ID (apex Primary 부착, 항상 disabled)"
+  value       = module.traffic.health_check_failover_id
+}
+
+output "traffic_dr_failover_active" {
+  description = "현재 전환 상태 (true 면 apex → GCP)"
+  value       = module.traffic.dr_failover_active
+}
+
 output "db_address" {
   description = "gitops: MYSQL_URL 호스트 (jdbc:mysql://<address>:3306/vetcore)"
   value       = module.db.address
