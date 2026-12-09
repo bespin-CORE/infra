@@ -170,10 +170,34 @@ resource "google_compute_url_map" "https" {
 
   default_service = (var.enable_app_backend && var.serve_app) ? google_compute_backend_service.app[0].id : google_compute_backend_bucket.notice.id
 
+  # DR 런북 스모크 테스트용: apex·www 는 공지 페이지로 두고 dr.<domain> 만 GKE WEB 백엔드로 보냄
+  # - 전환(serve_app = true) 전에 GKE 쪽을 먼저 확인하기 위한 경로 (인증서 SAN 에 dr 포함 필요)
+  dynamic "host_rule" {
+    for_each = var.enable_app_backend ? [1] : []
+    content {
+      hosts        = ["dr.${var.domain_name}"]
+      path_matcher = "dr-app"
+    }
+  }
+
+  dynamic "path_matcher" {
+    for_each = var.enable_app_backend ? [1] : []
+    content {
+      name            = "dr-app"
+      default_service = google_compute_backend_service.app[0].id
+    }
+  }
+
   lifecycle {
     precondition {
       condition     = !var.serve_app || var.enable_app_backend
       error_message = "serve_app = true 는 enable_app_backend = true (Phase 2) 일 때만 사용할 수 있습니다."
+    }
+
+    # dr.<domain> host_rule 이 생기는데 인증서에 dr 이 없으면 스모크 테스트가 TLS 오류로 실패
+    precondition {
+      condition     = !var.enable_app_backend || contains(var.san_prefixes, "dr")
+      error_message = "enable_app_backend = true 면 dr.<domain> 경로가 생기므로 san_prefixes 에 \"dr\" 이 있어야 합니다."
     }
   }
 }

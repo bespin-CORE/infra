@@ -218,9 +218,9 @@ variable "traffic_domain_name" {
 }
 
 variable "traffic_san_prefixes" {
-  description = "GCP 인증서 추가 SAN 접두사 목록"
+  description = "GCP 인증서 추가 SAN 접두사 목록 (dr = DR 전환 전 스모크 테스트용 dr.<도메인>, url_map host_rule 과 짝)"
   type        = list(string)
-  default     = ["www"]
+  default     = ["dr", "www"]
 }
 
 variable "traffic_enable_notice_cdn" {
