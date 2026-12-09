@@ -22,4 +22,9 @@ Phase 1 `apply` 직후 아래 두 출력을 확인해 Route 53(`envs/aws-prod`)�
 - `enable_app_backend = true`면 `san_prefixes`에 `dr`이 있어야 합니다(precondition). `envs/gcp-prod` 기본값은 `["dr", "www"]` → 인증서 apex·dr·www, DNS 인증 CNAME 3건.
 - 인증서 도메인 목록(`managed.domains`)은 바꾸면 인증서가 교체됩니다. SAN 추가·삭제는 첫 apply 전에 정하는 것이 좋습니다.
 - 백엔드 헬스체크는 `/healthz`(nginx 응답)입니다. `/dr-health`(WAS → DB 쓰기 가능 여부)는 Route 53 failover 판단용이라 LB 헬스체크에는 쓰지 않습니다. 승격 전 Cloud SQL 은 read-only 라 모든 엔드포인트가 unhealthy 가 되어 dr. 스모크 테스트가 불가능하고, DB 공통 의존을 걸면 DB 지연 시 모든 파드가 동시에 빠지기 때문입니다.
-- Cloud Armor 연동 시 `cloud_armor_policy_self_link`에 보안 정책 `self_link`를 넘깁니다.
+- Cloud Armor(`armor.tf`): `enable_armor = true`(기본)면 보안 정책을 만들어 앱 백엔드 서비스에 연결합니다. 공지 버킷에는 붙이지 않습니다(정적 응답).
+  - 규칙: 사전 구성 WAF 5개(sqli·xss·lfi·rce·cve-canary, sensitivity 1) = AWS WAF 관리형 규칙과 짝. IP 평판은 Standard 티어에 없음.
+  - `armor_mode = "preview"`(기본): 차단 없이 로그만 남깁니다(AWS `waf_mode = count`와 같음). 오탐을 확인한 뒤 `"enforce"`(403)로 바꿉니다.
+  - 로그: 백엔드 서비스 `log_config`(전체 요청)로 Cloud Logging에 남습니다. preview 결과는 `jsonPayload.previewSecurityPolicy`에서 확인합니다.
+  - rate limit은 부하 테스트 뒤 한도를 정해 추가합니다(priority 900 비워 둠). 넣을 때 k6 부하 발생기 IP와 상태 확인 IP는 먼저 allow로 뺍니다.
+  - 외부 정책을 쓰려면 `enable_armor = false`로 두고 `cloud_armor_policy_self_link`에 `self_link`를 넘깁니다(둘을 같이 쓰면 plan에서 막힘).

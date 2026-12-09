@@ -123,3 +123,20 @@ variable "cloud_armor_policy_self_link" {
   type        = string
   default     = null
 }
+
+variable "enable_armor" {
+  description = "Cloud Armor 보안 정책(armor.tf) 생성·연결 여부. true 면 GKE 앱 백엔드 서비스에 이 정책을 연결 (cloud_armor_policy_self_link 와 같이 쓸 수 없음)"
+  type        = bool
+  default     = true
+}
+
+variable "armor_mode" {
+  description = "Cloud Armor 동작 모드. preview: 차단 없이 로그만 (오탐 확인 기간, AWS waf_mode = count 와 같음), enforce: 403 차단"
+  type        = string
+  default     = "preview"
+
+  validation {
+    condition     = contains(["preview", "enforce"], var.armor_mode)
+    error_message = "armor_mode 는 preview 또는 enforce 입니다."
+  }
+}

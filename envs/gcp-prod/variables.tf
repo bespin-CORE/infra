@@ -259,6 +259,18 @@ variable "traffic_cloud_armor_policy_self_link" {
   default     = null
 }
 
+variable "traffic_enable_armor" {
+  description = "Cloud Armor 보안 정책 생성·WEB 백엔드 서비스 연결 여부 (traffic_cloud_armor_policy_self_link 와 같이 쓸 수 없음)"
+  type        = bool
+  default     = true
+}
+
+variable "traffic_armor_mode" {
+  description = "Cloud Armor 동작 모드. preview = 로그만 (AWS waf_mode = count), enforce = 403 차단"
+  type        = string
+  default     = "preview"
+}
+
 # -----------------------------------------------------------------------------
 # modules/gcp/gke (gke_ 접두사) — 설명: modules/gcp/gke/README.md
 # -----------------------------------------------------------------------------

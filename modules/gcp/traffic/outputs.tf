@@ -53,3 +53,13 @@ output "serving_target" {
   description = "현재 HTTPS LB 기본 서빙 대상 (notice 또는 app)"
   value       = (var.enable_app_backend && var.serve_app) ? "app" : "notice"
 }
+
+output "armor_policy_id" {
+  description = "Cloud Armor 보안 정책 ID (enable_armor = false 면 null)"
+  value       = one(google_compute_security_policy.armor[*].id)
+}
+
+output "armor_mode" {
+  description = "Cloud Armor 동작 모드 (preview / enforce, enable_armor = false 면 null)"
+  value       = var.enable_armor ? var.armor_mode : null
+}

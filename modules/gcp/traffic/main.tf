@@ -151,12 +151,26 @@ resource "google_compute_backend_service" "app" {
   session_affinity        = "GENERATED_COOKIE"
   affinity_cookie_ttl_sec = var.session_affinity_ttl_sec
   health_checks           = [google_compute_health_check.app[0].id]
-  security_policy         = var.cloud_armor_policy_self_link
+  # enable_armor = true 면 armor.tf 정책, false 면 외부에서 받은 정책(없으면 미연결)
+  security_policy = var.enable_armor ? google_compute_security_policy.armor[0].self_link : var.cloud_armor_policy_self_link
 
   backend {
     group                 = data.google_compute_network_endpoint_group.web[0].self_link
     balancing_mode        = "RATE"
     max_rate_per_endpoint = var.max_rate_per_endpoint
+  }
+
+  # LB 요청 로그 (Cloud Armor preview 결과 = jsonPayload.previewSecurityPolicy 도 여기에 남음)
+  log_config {
+    enable      = true
+    sample_rate = 1.0
+  }
+
+  lifecycle {
+    precondition {
+      condition     = !(var.enable_armor && var.cloud_armor_policy_self_link != null)
+      error_message = "enable_armor = true 와 cloud_armor_policy_self_link 는 같이 쓸 수 없습니다 (정책은 하나만 연결)."
+    }
   }
 }
 
