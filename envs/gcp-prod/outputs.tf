@@ -155,3 +155,41 @@ output "traffic_backend_service_id" {
 output "traffic_serving_target" {
   value = module.traffic.serving_target
 }
+
+# -----------------------------------------------------------------------------
+# modules/gcp/iam · gke (gke_* 출력은 Phase 1 에서 null)
+# -----------------------------------------------------------------------------
+
+output "iam_gke_node_sa_email" {
+  value = module.iam.gke_node_sa_email
+}
+
+output "iam_eso_sa_email" {
+  description = "gitops platform/gcp/eso/values.yaml iam.gke.io/gcp-service-account 값"
+  value       = module.iam.eso_sa_email
+}
+
+output "gke_cluster_name" {
+  value = one(module.gke[*].cluster_name)
+}
+
+output "gke_cluster_location" {
+  value = one(module.gke[*].cluster_location)
+}
+
+output "gke_cluster_endpoint" {
+  value     = one(module.gke[*].cluster_endpoint)
+  sensitive = true
+}
+
+output "gke_workload_identity_pool" {
+  value = one(module.gke[*].workload_identity_pool)
+}
+
+output "gke_system_node_pool_name" {
+  value = one(module.gke[*].system_node_pool_name)
+}
+
+output "gke_app_node_pool_name" {
+  value = one(module.gke[*].app_node_pool_name)
+}

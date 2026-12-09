@@ -66,3 +66,11 @@ wif_pool_name = "projects/<GCP_PROJECT_NUMBER>/locations/global/workloadIdentity
 # db_rds_source_host   = "<RDS 엔드포인트>"
 # db_dms_desired_state = "NOT_STARTED"      # verify 통과 후 "RUNNING"
 # db_backup_enabled    = false              # DMS 승격 직후 true (db_enable_dms = false 와 같이)
+
+# -----------------------------------------------------------------------------
+# modules/gcp/gke — Phase 2 (enable_cluster_resources = true) 적용. 기본값과 같으면 생략 가능
+# -----------------------------------------------------------------------------
+# gke_np_system_enabled     = true
+# gke_np_app_min_node_count = 0
+# gke_np_app_max_node_count = 6
+# gke_deletion_protection   = true

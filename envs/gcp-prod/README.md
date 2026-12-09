@@ -3,7 +3,7 @@
 - **담당:** CI/CD (루트 골격) / 각 모듈은 파트 담당 / **리뷰(부담당):** 네트워크·DR
 - **적용 단계:** 1단계 이후 — `bootstrap/gcp` apply 뒤, 사람이 수동 apply
 - **역할:** GCP Pilot Light DR 본 서비스 리소스(VPC·VPN·GKE·Cloud SQL·LB 등)를 `modules/gcp/*` 로 묶어 관리하는 루트
-- **현재 상태:** `registry`·`vpc`·`vpn` 모듈 연결됨. 나머지 모듈(`iam`·`gke`·`db`·`traffic`)은 후속 PR 에서 붙입니다.
+- **현재 상태:** `registry`·`vpc`·`vpn`·`iam`·`gke`·`db`·`traffic` 모듈 연결됨. (`gke` 와 `traffic` 앱 백엔드는 Phase 2 `enable_cluster_resources = true` 에서 활성화)
 
 ---
 
@@ -13,7 +13,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 관리 대상 | `modules/gcp/{registry,vpc,vpn}` 호출 (연결됨), `{iam,gke,db,traffic}` (예정) |
+| 관리 대상 | `modules/gcp/{registry,vpc,vpn,iam,gke,db,traffic}` 호출 (연결됨) |
 | 관리하지 않는 것 | state 버킷·필수 API·GitHub WIF·CI plan SA (→ `bootstrap/gcp`), AWS 리소스 (aws provider 미선언) |
 | 의존 관계 | `bootstrap/gcp` 의 state 버킷(backend)·API 활성화·WIF Pool(`registry` 모듈 입력) |
 | 네이밍 | `module.naming`(`cloud = "gcp"`, `dr_role = "standby"`)으로 이름·라벨 일괄 생성 |
@@ -33,8 +33,8 @@
 | `backend.tf` | `backend "gcs"` partial 설정 (`prefix = "envs/gcp-prod"`, bucket 은 init 시 주입) |
 | `providers.tf` | `google` 프로바이더 + `default_labels`(`module.naming.default_labels`, 9개) |
 | `common_variables.tf` | 모든 루트·모듈 공통 변수 11개 (해시 동일 유지, `bootstrap/gcp` 와 바이트 동일) |
-| `variables.tf` | 이 루트 전용 입력 (공통 3개 + 모듈별 `registry`·`vpc_`·`vpn_` 입력) |
-| `main.tf` | naming 모듈 + `registry`·`vpc`·`vpn` 모듈 호출 + 후속 모듈 연결 위치 주석 |
+| `variables.tf` | 이 루트 전용 입력 (공통 3개 + 모듈별 입력) |
+| `main.tf` | naming 모듈 + 서비스 모듈(`registry`·`vpc`·`vpn`·`iam`·`gke`·`db`·`traffic`) 호출 |
 | `outputs.tf` | 이름 접두사, 공통 라벨, Phase 값, 모듈 출력(`<모듈>_<출력>`) |
 | `terraform.tfvars.example` | 2단 tfvars 값 예시 (실제 `terraform.tfvars` 커밋 금지) |
 
@@ -88,6 +88,19 @@ make plan-gcp PHASE=2     # enable_cluster_resources=true  (GKE 생성·NEG 연�
 - Makefile 이 2단 tfvars 를 받아 `-backend-config="bucket=..."` 로 init 한 뒤 `plan -lock=false` 를 실행하고, 받은 tfvars 는 `trap` 으로 삭제합니다.
 - **apply 타깃은 Makefile 에 일부러 없습니다** — apply 는 항상 사람이 직접.
 
+### Phase 2 첫 적용 순서 (GKE 생성 → GitOps 부트스트랩 → Traffic NEG 연결)
+`module "gke"` 와 `module "traffic"` 의 앱 백엔드(`enable_app_backend`)는 모두 `var.enable_cluster_resources` 를 사용합니다. GKE 내부에 `vetcore-web` NEG 가 생기기 전에 전체 `PHASE=2` plan/apply 를 돌리면 `traffic` 의 NEG data source 조회가 실패하므로, **최초 Phase 2 전환 시 AWS 와 같이 2단계로 나누어 apply** 합니다.
+
+```bash
+# 1단계: GKE 클러스터·WI 바인딩만 먼저 생성 (버킷의 1·2단 tfvars 인자 포함)
+terraform -chdir=envs/gcp-prod apply -var=enable_cluster_resources=true -target=module.gke -target=module.iam
+
+# 2단계: GCP 관리 VM 에서 gitops platform/gcp/bootstrap-gke.sh 실행 (Argo CD + vetcore-web 배포 → NEG 자동 생성)
+
+# 3단계: 전체 PHASE=2 plan 확인 후 전체 apply (module.traffic 앱 백엔드 ↔ vetcore-web NEG 연결)
+make plan-gcp PHASE=2
+```
+
 ### ⚠️ 주의사항
 - **`common_variables.tf` 해시 동기화**: 수정 시 모든 루트·모듈 파일을 같이 바꾸고 `make check-common-vars` 로 확인.
 - **provider 버전**: `bootstrap/gcp` 와 같은 `~> 8.9` 를 유지. lock 갱신 시 3플랫폼 모두 포함:
@@ -101,8 +114,8 @@ make plan-gcp PHASE=2     # enable_cluster_resources=true  (GKE 생성·NEG 연�
 | `modules/gcp/registry` | `cmn` | `cicd` | ✅ 연결됨 (`module "registry"`). `wif_pool_name` = `bootstrap/gcp` 출력. 레포지토리 `prevent_destroy = true` |
 | `modules/gcp/vpc` | `cmn` | `network` | |
 | `modules/gcp/vpn` | `cmn` | `network` | `vpc` 출력 사용 |
-| `modules/gcp/iam` | `cmn` | `k8s` | |
-| `modules/gcp/gke` | `app` | `k8s` | `vpc`·`iam` 출력 사용 |
+| `modules/gcp/iam` | `cmn` | `k8s` | ✅ 연결됨 (`module "iam"`). Phase 2 에서 GKE WI 바인딩 |
+| `modules/gcp/gke` | `app` | `k8s` | ✅ 연결됨 (`module "gke"`). `vpc`·`iam` 출력 사용, Phase 2 생성 |
 | `modules/gcp/db` | `db` | `data` | `vpc` 출력 사용 |
 | `modules/gcp/traffic` | `web` | `network` | 클러스터 의존 리소스는 `enable_cluster_resources` 로 감쌈 |
 

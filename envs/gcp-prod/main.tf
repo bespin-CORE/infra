@@ -43,8 +43,8 @@ module "naming" {
 #   modules/gcp/registry    cmn    cicd      ✅ 연결됨. wif_pool_name = bootstrap/gcp 출력
 #   modules/gcp/vpc         cmn    network   VPC·서브넷·PSA·Cloud NAT·방화벽
 #   modules/gcp/vpn         cmn    network   HA VPN ↔ AWS (vpc 출력 사용)
-#   modules/gcp/iam         cmn    k8s       GKE 노드·ESO·Grafana SA
-#   modules/gcp/gke         app    k8s       GKE 클러스터 (vpc·iam 출력 사용)
+#   modules/gcp/iam         cmn    k8s       ✅ 연결됨. GKE 노드·ESO SA (Phase 2에서 GKE WI 바인딩)
+#   modules/gcp/gke         app    k8s       ✅ 연결됨. GKE 클러스터 (Phase 2: enable_cluster_resources = true, vpc·iam 출력 사용)
 #   modules/gcp/db          db     data      Cloud SQL·DMS·덤프 버킷·Secret Manager
 #   modules/gcp/traffic     web    network   ✅ 연결됨. 외부 LB·공지 버킷·인증서 (Phase 2에서 GKE NEG 연결)
 #
@@ -162,6 +162,69 @@ module "vpn" {
   extra_advertised_ranges = [
     { range = module.vpc.psa_cidr, description = "PSA (Cloud SQL, DMS)" },
   ]
+}
+
+# GKE 노드·ESO 서비스 어카운트 + Artifact Registry 읽기·Workload Identity 바인딩 — 담당 ①/② (part = k8s)
+# - 노드 SA·ESO SA 는 Phase 1 에도 생성, KSA → GSA WI 바인딩은 Phase 2(GKE 생성 뒤)에만 생성
+module "iam" {
+  source = "../../modules/gcp/iam"
+
+  project       = var.project
+  env           = var.env
+  cloud         = module.naming.default_labels["cloud"]
+  dr_role       = module.naming.default_labels["dr_role"]
+  team          = var.team
+  owner         = var.owner
+  cost_center   = var.cost_center
+  managed_by    = var.managed_by
+  tier          = "cmn"
+  lifecycle_tag = var.lifecycle_tag
+  part          = "k8s"
+
+  gcp_project_id = var.gcp_project_id
+  artifact_registry_repository = {
+    location = var.gcp_region
+    name     = module.registry.repository_id
+  }
+
+  enable_workload_identity = var.enable_cluster_resources
+  workload_identity_pool   = var.enable_cluster_resources ? module.gke[0].workload_identity_pool : null
+}
+
+# GKE Standard DR 대기 클러스터 — 담당 ② (part = k8s)
+# - Phase 2(enable_cluster_resources = true)에만 생성
+# - 첫 Phase 2 apply 는 traffic NEG 조회 순서 때문에 -target=module.gke -target=module.iam 으로 먼저 생성 후 gitops bootstrap
+module "gke" {
+  count  = var.enable_cluster_resources ? 1 : 0
+  source = "../../modules/gcp/gke"
+
+  project       = var.project
+  env           = var.env
+  cloud         = module.naming.default_labels["cloud"]
+  dr_role       = module.naming.default_labels["dr_role"]
+  team          = var.team
+  owner         = var.owner
+  cost_center   = var.cost_center
+  managed_by    = var.managed_by
+  tier          = "app"
+  lifecycle_tag = var.lifecycle_tag
+  part          = "k8s"
+
+  gcp_project_id             = var.gcp_project_id
+  location                   = "${var.gcp_region}-a"
+  network_self_link          = module.vpc.network_self_link
+  subnet_self_link           = module.vpc.app_subnet_self_link
+  pods_range_name            = module.vpc.gke_pods_range_name
+  services_range_name        = module.vpc.gke_services_range_name
+  mgmt_subnet_cidr           = module.vpc.mgmt_subnet_cidr
+  app_subnet_cidr            = module.vpc.app_subnet_cidr
+  pods_cidr                  = var.vpc_gke_pods_cidr
+  node_service_account_email = module.iam.gke_node_sa_email
+
+  np_system_enabled     = var.gke_np_system_enabled
+  np_app_min_node_count = var.gke_np_app_min_node_count
+  np_app_max_node_count = var.gke_np_app_max_node_count
+  deletion_protection   = var.gke_deletion_protection
 }
 
 # DR 대기 DB(Cloud SQL MySQL 8.4)·DMS 연속 복제·Secret Manager 항목 — 담당 ④ (part = data)
