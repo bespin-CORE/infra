@@ -84,7 +84,7 @@ kubectl get nodes                      # 3) No resources found 확인
 | CloudWatch 리전과 메트릭 | `us-east-1`, `VetCore/Observability` / `VictoriaMetricsQueryReachable` |
 | 차원 | `ClusterName=vetcore-aws-prod-pri-app-eks`, `Target=monitoring/victoria-metrics` |
 | 알람 | `vetcore-prod-victoria-metrics-availability`, 30분 Minimum < 1, 1/1, `treat_missing_data = "breaching"` |
-| 알림 | ALARM 전이 시 기존 SNS → Slack. 최초 생성 시 SNS 액션 기본 비활성 |
+| 알림 | ALARM 전이 시 CloudWatch → 기존 `us-east-1` SNS → Amazon Q Developer in chat applications → Slack `#vetcore-alerts-critical`. 최초 생성 시 SNS 액션 기본 비활성 |
 
 VictoriaMetrics 서버 또는 Service 응답이 끊어지면 Grafana, Prometheus Agent, Fluent Bit를 중지한 상태에서도 `0`으로 감지할 수 있습니다. 수집 에이전트나 Grafana만 중지되어 쿼리가 계속 성공하면 이 알람은 정상으로 유지됩니다. 상수 쿼리는 시계열 수집·쓰기·보존 및 클러스터 내부 DNS를 검사하지 않습니다. EKS API 인증과 Service proxy 경로 문제도 `0`을 만들므로 SSM 실행 기록과 함께 조사합니다.
 
@@ -92,8 +92,9 @@ VictoriaMetrics 서버 또는 Service 응답이 끊어지면 Grafana, Prometheus
 
 **근거.** GitOps의 고정 Helm 차트 0.52.0을 렌더링하면 `monitoring/victoria-metrics`는 포트 이름 `http`, 포트 8428인 headless ClusterIP Service입니다. Prometheus Agent는 이 Service로 remote write하고 Grafana가 조회합니다. Fluent Bit 설정은 CloudWatch Logs 전송용입니다. 두 저장소의 검토 범위에 VictoriaMetrics 가용성을 생산하는 Container Insights 설정이나 지표 정의가 없었습니다. EKS와 관리 EC2 구성은 [EKS 모듈](../../modules/aws/eks/main.tf)과 [VPC 모듈](../../modules/aws/vpc/main.tf)에 있습니다. [GitOps 모니터링 경로](https://github.com/bespin-CORE/gitops/tree/d8a0227b6346c2dcdfa7aed42114875a71dbe656/platform/aws), [Kubernetes Service proxy 구현](https://github.com/kubernetes/kubernetes/blob/v1.35.0/pkg/registry/core/service/storage/storage.go)
 
-[Route 53 알람 연계](../../modules/aws/traffic/README.md)와 [infra #67](https://github.com/bespin-CORE/infra/issues/67)은 `us-east-1` 알람의 SNS → Slack 연계 계획과 ⑤ 파트 소유권을 설명합니다. 토픽 ARN·정책·Slack 연결은 이 Terraform 저장소 밖에서 관리하며, 로컬 AWS 세션이 만료되어 실구성은 확인하지 못했습니다.
+[Route 53 알람 연계](../../modules/aws/traffic/README.md)와 [infra #67](https://github.com/bespin-CORE/infra/issues/67)은 `us-east-1` 알람의 SNS → Slack 연계 계획과 ⑤ 파트 소유권을 설명합니다. #10은 승인된 `#vetcore-alerts-critical` 경로의 기존 SNS 토픽 ARN을 사용합니다. Slack 전달은 Amazon Q Developer in chat applications가 담당하므로 Slack Incoming Webhook URL은 필요 없습니다. 실제 토픽 ARN과 연결·발행 권한은 확인이 필요합니다.
 
-1. ⑤ 파트에서 기존 `us-east-1` 표준 SNS 토픽 ARN을 확인합니다. Slack 연결과 토픽 정책의 CloudWatch `SNS:Publish` 허용 범위에 새 알람 ARN이 포함되는지 확인합니다. 고객 관리형 KMS 키를 사용하면 CloudWatch 발행 권한도 확인합니다. [SNS 토픽 정책](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/Notify_Users_Alarm_Changes.html)
-2. 적용 승인 후 Phase 2 tfvars의 `victoria_metrics_probe.sns_topic_arn`에 확인된 ARN을 넣고 `actions_enabled = false`로 시작합니다. 기존 EC2에서 SSM과 `aws`, `kubectl`, `python3`가 사용 가능해야 합니다. SSM 실행 기록과 위 차원의 `1` 샘플, 알람의 `OK` 상태를 확인합니다.
-3. `actions_enabled = true`로 바꿉니다. 초기 부트스트랩의 ALARM에서 회복한 뒤 켜면 다음 ALARM 전이부터 전달됩니다. 수신 경로의 실제 전송 검증은 별도 승인 후 진행합니다.
+1. Amazon Q Developer in chat applications 콘솔에서 승인된 Slack 워크스페이스의 기존 `#vetcore-alerts-critical` 채널 구성을 엽니다. 채널 ID와 Amazon Q 앱의 채널 접근 권한을 확인하고, 알림 목록에 표시된 기존 `us-east-1` SNS 토픽을 확인합니다. [Slack 채널 구성](https://docs.aws.amazon.com/chatbot/latest/adminguide/slack-setup.html)
+2. `us-east-1` SNS 콘솔에서 같은 표준 토픽의 ARN과 Amazon Q 구독이 확인 완료 상태인지 확인합니다. 토픽 정책이 해당 CloudWatch 알람의 `SNS:Publish`를 허용하는지 확인합니다. 고객 관리형 KMS 키를 사용하면 CloudWatch에 필요한 키 권한도 확인합니다. [SNS 토픽 정책](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/Notify_Users_Alarm_Changes.html)
+3. 적용 승인 후 Phase 2 tfvars의 `victoria_metrics_probe.sns_topic_arn`에 확인된 ARN을 넣고 `actions_enabled = false`로 시작합니다. 기존 EC2에서 SSM과 `aws`, `kubectl`, `python3`가 사용 가능해야 합니다. SSM 실행 기록과 위 차원의 `1` 샘플, 알람의 `OK` 상태를 확인합니다.
+4. `actions_enabled = true`로 바꿉니다. 초기 부트스트랩의 ALARM에서 회복한 뒤 켜면 다음 ALARM 전이부터 전달됩니다. 수신 경로의 실제 전송 검증은 별도 승인 후 진행합니다.

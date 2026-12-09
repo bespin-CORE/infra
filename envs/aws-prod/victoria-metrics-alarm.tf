@@ -1,5 +1,5 @@
 variable "victoria_metrics_probe" {
-  description = "Opt-in probe using the existing us-east-1 CloudWatch-to-Slack SNS topic. Verify the heartbeat before enabling actions."
+  description = "Opt-in probe. Use the existing us-east-1 SNS topic ARN after verifying its Amazon Q Developer in chat applications connection to #vetcore-alerts-critical. No Slack webhook URL is required. Verify the heartbeat before enabling actions."
   type = object({
     sns_topic_arn   = string
     actions_enabled = optional(bool, false)
