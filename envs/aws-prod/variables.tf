@@ -290,6 +290,49 @@ variable "traffic_enable_notice_bucket" {
   default     = true
 }
 
+# Route 53 헬스체크·DR failover 레코드 (modules/aws/traffic dns.tf)
+# - 모두 기본값이 있어 기존 tfvars 를 고치지 않아도 plan 이 통과함 (기본값 = 지금 상태, 변경 없음)
+variable "traffic_create_alarm_health_check" {
+  description = "알람용 헬스체크(health-aws/dr-health) 생성. ⑤ CloudWatch 알람 대상"
+  type        = bool
+  default     = false
+}
+
+variable "traffic_enable_failover_dns" {
+  description = "apex failover·www → apex·dr. 레코드 + 전환용 헬스체크. true 면 edge 의 apex·www Alias 를 끔 (켤 때 apply 2회, edge README)"
+  type        = bool
+  default     = false
+}
+
+variable "traffic_gcp_lb_ip" {
+  description = "GCP 외부 HTTPS LB 고정 IP (gcp-prod 출력 traffic_lb_ip_address)"
+  type        = string
+  default     = null
+}
+
+variable "traffic_gcp_cert_dns_auth_records" {
+  description = "GCP Certificate Manager DNS 인증 CNAME (gcp-prod 출력 traffic_cert_dns_auth_records 그대로)"
+  type = map(object({
+    name = string
+    type = string
+    data = string
+  }))
+  default = {}
+}
+
+# 전환 스위치: tfvars 에 넣지 않고 apply 때 -var 로만 (modules/aws/traffic README "DR 전환")
+variable "traffic_dr_failover_active" {
+  description = "true 면 apex → GCP 전환. traffic_dr_failover_confirm 과 함께 -var 로만 사용"
+  type        = bool
+  default     = false
+}
+
+variable "traffic_dr_failover_confirm" {
+  description = "전환 확인 문구 (\"SWITCH-TO-GCP\")"
+  type        = string
+  default     = ""
+}
+
 # -----------------------------------------------------------------------------
 # modules/aws/edge — ACM·ALB SG·CloudFront (edge_ 접두사)
 # -----------------------------------------------------------------------------
