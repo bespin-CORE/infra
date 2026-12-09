@@ -24,14 +24,23 @@ locals {
   # 리소스 라벨 (지원되는 리소스에만 부착)
   labels = merge(module.naming.tier_tags[var.tier], { part = var.part })
 
-  # 인증서 대상 도메인 목록 (기본 도메인 + SAN 접두사)
-  cert_domains = distinct(concat(
-    [var.domain_name],
-    [for prefix in var.san_prefixes : "${prefix}.${var.domain_name}"]
-  ))
+  # SAN 접두사는 정렬·중복 제거해서 사용
+  # - 인증서 managed.domains 는 바꿀 수 없는 값이라, 목록 순서만 바뀌어도 인증서가 교체됨
+  #   (고정 이름이라 삭제 → 생성 순서가 되고, Map Entry 가 옛 인증서를 참조 중이면 삭제가 거부되어 apply 실패)
+  # - 정렬해 두면 san_prefixes 순서를 바꿔도 plan 변경 없음
+  san_prefixes_sorted = sort(distinct(var.san_prefixes))
 
-  # 인덱스 기반 키로 Certificate Manager 리소스 이름 길이(63자)·문자 규칙 보장
-  cert_domain_map = {
-    for idx, domain in local.cert_domains : tostring(idx) => domain
-  }
+  # 인증서 대상 도메인 목록 (기본 도메인 먼저 + 정렬된 SAN)
+  cert_domains = concat(
+    [var.domain_name],
+    [for prefix in local.san_prefixes_sorted : "${prefix}.${var.domain_name}"]
+  )
+
+  # 인덱스가 아니라 이름 키(기본 도메인 = "apex", SAN = 접두사)로 DNS 인증·Map Entry 를 만듦
+  # - 접두사를 추가·삭제해도 다른 도메인의 리소스 키가 밀리지 않음
+  # - 리소스 이름 길이(63자)·문자 규칙은 variables.tf 의 san_prefixes 검증으로 보장
+  cert_domain_map = merge(
+    { apex = var.domain_name },
+    { for prefix in local.san_prefixes_sorted : prefix => "${prefix}.${var.domain_name}" }
+  )
 }

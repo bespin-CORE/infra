@@ -17,6 +17,20 @@ variable "san_prefixes" {
   description = "추가 SAN 접두사 목록 (예: [\"www\"] → www.<domain_name>)"
   type        = list(string)
   default     = ["www"]
+
+  # 접두사가 DNS 인증·Map Entry 리소스 이름 끝에 그대로 붙음
+  # (<prefix>-pub-web-cert-dnsauth-<접두사>, 63자 제한 → 접두사 20자 이하)
+  validation {
+    condition = alltrue([
+      for prefix in var.san_prefixes : can(regex("^[a-z]([a-z0-9-]{0,18}[a-z0-9])?$", prefix))
+    ])
+    error_message = "san_prefixes 는 소문자로 시작하는 20자 이하 DNS 라벨(소문자·숫자·하이픈, 하이픈으로 끝나지 않음)이어야 합니다."
+  }
+
+  validation {
+    condition     = !contains(var.san_prefixes, "apex")
+    error_message = "\"apex\" 는 기본 도메인용 예약 키라 san_prefixes 에 쓸 수 없습니다."
+  }
 }
 
 # -----------------------------------------------------------------------------
