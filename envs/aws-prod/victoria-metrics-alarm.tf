@@ -1,0 +1,117 @@
+variable "victoria_metrics_probe" {
+  description = "Opt-in probe using the existing us-east-1 CloudWatch-to-Slack SNS topic. Verify the heartbeat before enabling actions."
+  type = object({
+    sns_topic_arn   = string
+    actions_enabled = optional(bool, false)
+  })
+  default  = null
+  nullable = true
+
+  validation {
+    condition = var.victoria_metrics_probe == null ? true : can(regex(
+      "^arn:aws:sns:us-east-1:[0-9]{12}:[A-Za-z0-9_-]{1,256}$",
+      var.victoria_metrics_probe.sns_topic_arn
+    ))
+    error_message = "Use the confirmed existing standard SNS topic ARN in us-east-1."
+  }
+
+  validation {
+    condition = var.victoria_metrics_probe == null || (
+      var.enable_cluster_resources && var.vpc_enable_mgmt_ec2
+    )
+    error_message = "The VictoriaMetrics probe requires Phase 2 and the management EC2 instance."
+  }
+}
+
+locals {
+  victoria_metrics_probe_name      = "${var.project}-${var.env}-victoria-metrics-availability"
+  victoria_metrics_probe_namespace = "VetCore/Observability"
+  victoria_metrics_probe_metric    = "VictoriaMetricsQueryReachable"
+  victoria_metrics_probe_target    = "monitoring/victoria-metrics"
+  victoria_metrics_probe_region    = "us-east-1"
+  victoria_metrics_probe_tags = {
+    tier      = "app"
+    lifecycle = var.lifecycle_tag
+    part      = "k8s"
+  }
+}
+
+resource "aws_iam_role_policy" "victoria_metrics_probe" {
+  count = var.victoria_metrics_probe == null ? 0 : 1
+  name  = local.victoria_metrics_probe_name
+  role  = element(split("/", module.vpc.mgmt_iam_role_arn), -1)
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = "cloudwatch:PutMetricData"
+      Resource = "*"
+      Condition = {
+        StringEquals = {
+          "cloudwatch:namespace" = local.victoria_metrics_probe_namespace
+          "aws:RequestedRegion"  = local.victoria_metrics_probe_region
+        }
+      }
+    }]
+  })
+}
+
+resource "aws_ssm_association" "victoria_metrics_probe" {
+  count = var.victoria_metrics_probe == null ? 0 : 1
+
+  name                = "AWS-RunShellScript"
+  association_name    = local.victoria_metrics_probe_name
+  schedule_expression = "rate(30 minutes)"
+
+  targets {
+    key    = "InstanceIds"
+    values = [module.vpc.mgmt_instance_id]
+  }
+
+  parameters = {
+    commands = join("\n", [
+      "bash -s -- ${join(" ", [
+        for argument in [
+          one(module.eks[*].cluster_name),
+          var.aws_region,
+          local.victoria_metrics_probe_region,
+          local.victoria_metrics_probe_namespace,
+          local.victoria_metrics_probe_metric,
+          local.victoria_metrics_probe_target,
+        ] : format("'%s'", replace(argument, "'", "'\\''"))
+      ])} <<'VICTORIA_METRICS_PROBE'",
+      file("${path.module}/../../scripts/probe-victoria-metrics.sh"),
+      "VICTORIA_METRICS_PROBE"
+    ])
+    executionTimeout = "90"
+  }
+
+  depends_on = [aws_iam_role_policy.victoria_metrics_probe]
+}
+
+resource "aws_cloudwatch_metric_alarm" "victoria_metrics_probe" {
+  count    = var.victoria_metrics_probe == null ? 0 : 1
+  provider = aws.us_east_1
+
+  alarm_name          = local.victoria_metrics_probe_name
+  alarm_description   = "VictoriaMetrics query via the private EKS API failed or its management EC2 probe heartbeat is missing. Check the SSM association and monitoring/victoria-metrics."
+  namespace           = local.victoria_metrics_probe_namespace
+  metric_name         = local.victoria_metrics_probe_metric
+  comparison_operator = "LessThanThreshold"
+  threshold           = 1
+  statistic           = "Minimum"
+  period              = 1800
+  evaluation_periods  = 1
+  datapoints_to_alarm = 1
+  treat_missing_data  = "breaching"
+
+  dimensions = {
+    ClusterName = one(module.eks[*].cluster_name)
+    Target      = local.victoria_metrics_probe_target
+  }
+
+  actions_enabled = var.victoria_metrics_probe.actions_enabled
+  alarm_actions   = [var.victoria_metrics_probe.sns_topic_arn]
+
+  tags = local.victoria_metrics_probe_tags
+}

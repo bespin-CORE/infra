@@ -74,3 +74,26 @@ kubectl get nodes                      # 3) No resources found 확인
 순서는 의존 관계 기준의 제안이며, 팀 합의에 따라 바뀔 수 있습니다.
 새 모듈은 이름을 모듈 안에서 `modules/naming`으로 받고, 태그 11개는 `var.*`로 직접 붙입니다 (이유는 `modules/aws/vpc/README.md`의 "태그").
 아직 없는 리소스를 조회하는 `data` 소스는 그 리소스를 만드는 단계에서 함께 추가합니다.
+## VictoriaMetrics 독립 가용성 알람 (#10)
+
+기본값은 `victoria_metrics_probe = null`입니다. Phase 2에서 기존 관리 EC2에 SSM State Manager association을 붙이면 30분마다 EKS 프라이빗 API의 Service proxy를 통해 `monitoring/victoria-metrics`의 HTTP 8428에 `/api/v1/query?query=vector(1)`을 요청합니다. 정상 API 응답은 `1`, 서비스·쿼리·EKS API 실패는 `0`으로 기록합니다. 관리 EC2의 기존 SSM 및 EKS 액세스를 사용하며 추가 IAM 권한은 `us-east-1`의 이 CloudWatch 네임스페이스로 제한합니다. [State Manager 최소 주기](https://docs.aws.amazon.com/systems-manager/latest/userguide/reference-cron-and-rate-expressions.html#reference-cron-and-rate-expressions-associations)
+
+| 항목 | 값 |
+| --- | --- |
+| 프로브 실행 위치 | 서울 AWS 운영 관리 EC2, `vetcore-aws-prod-pri-app-eks` |
+| CloudWatch 리전과 메트릭 | `us-east-1`, `VetCore/Observability` / `VictoriaMetricsQueryReachable` |
+| 차원 | `ClusterName=vetcore-aws-prod-pri-app-eks`, `Target=monitoring/victoria-metrics` |
+| 알람 | `vetcore-prod-victoria-metrics-availability`, 30분 Minimum < 1, 1/1, `treat_missing_data = "breaching"` |
+| 알림 | ALARM 전이 시 기존 SNS → Slack. 최초 생성 시 SNS 액션 기본 비활성 |
+
+VictoriaMetrics 서버 또는 Service 응답이 끊어지면 Grafana, Prometheus Agent, Fluent Bit를 중지한 상태에서도 `0`으로 감지할 수 있습니다. 수집 에이전트나 Grafana만 중지되어 쿼리가 계속 성공하면 이 알람은 정상으로 유지됩니다. 상수 쿼리는 시계열 수집·쓰기·보존 및 클러스터 내부 DNS를 검사하지 않습니다. EKS API 인증과 Service proxy 경로 문제도 `0`을 만들므로 SSM 실행 기록과 함께 조사합니다.
+
+관리 EC2, SSM Agent, 서울 SSM 스케줄 또는 CloudWatch 전송 경로가 멈추면 지표가 비게 됩니다. 생성 직후 첫 샘플이 오기 전에도 ALARM이 될 수 있습니다. 실행 중 샘플이 끊기면 CloudWatch가 최근 평가 범위의 실측값을 먼저 사용하고, 정상값이 평가 범위에서 벗어나면 결측을 위반으로 처리합니다. 따라서 전송 누락 감지는 30분을 넘길 수 있고 짧은 장애는 샘플 사이에 지나갈 수 있습니다. 서울 리전 장애는 버지니아 CloudWatch와 SNS가 살아 있는 경우 결측으로 감지할 수 있습니다. 버지니아 CloudWatch·SNS 또는 Slack 전달 경로까지 장애가 나면 알림 전달은 보장되지 않습니다. [CloudWatch 결측 평가](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/alarms-and-missing-data.html)
+
+**근거.** GitOps의 고정 Helm 차트 0.52.0을 렌더링하면 `monitoring/victoria-metrics`는 포트 이름 `http`, 포트 8428인 headless ClusterIP Service입니다. Prometheus Agent는 이 Service로 remote write하고 Grafana가 조회합니다. Fluent Bit 설정은 CloudWatch Logs 전송용입니다. 두 저장소의 검토 범위에 VictoriaMetrics 가용성을 생산하는 Container Insights 설정이나 지표 정의가 없었습니다. EKS와 관리 EC2 구성은 [EKS 모듈](../../modules/aws/eks/main.tf)과 [VPC 모듈](../../modules/aws/vpc/main.tf)에 있습니다. [GitOps 모니터링 경로](https://github.com/bespin-CORE/gitops/tree/d8a0227b6346c2dcdfa7aed42114875a71dbe656/platform/aws), [Kubernetes Service proxy 구현](https://github.com/kubernetes/kubernetes/blob/v1.35.0/pkg/registry/core/service/storage/storage.go)
+
+[Route 53 알람 연계](../../modules/aws/traffic/README.md)와 [infra #67](https://github.com/bespin-CORE/infra/issues/67)은 `us-east-1` 알람의 SNS → Slack 연계 계획과 ⑤ 파트 소유권을 설명합니다. 토픽 ARN·정책·Slack 연결은 이 Terraform 저장소 밖에서 관리하며, 로컬 AWS 세션이 만료되어 실구성은 확인하지 못했습니다.
+
+1. ⑤ 파트에서 기존 `us-east-1` 표준 SNS 토픽 ARN을 확인합니다. Slack 연결과 토픽 정책의 CloudWatch `SNS:Publish` 허용 범위에 새 알람 ARN이 포함되는지 확인합니다. 고객 관리형 KMS 키를 사용하면 CloudWatch 발행 권한도 확인합니다. [SNS 토픽 정책](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/Notify_Users_Alarm_Changes.html)
+2. 적용 승인 후 Phase 2 tfvars의 `victoria_metrics_probe.sns_topic_arn`에 확인된 ARN을 넣고 `actions_enabled = false`로 시작합니다. 기존 EC2에서 SSM과 `aws`, `kubectl`, `python3`가 사용 가능해야 합니다. SSM 실행 기록과 위 차원의 `1` 샘플, 알람의 `OK` 상태를 확인합니다.
+3. `actions_enabled = true`로 바꿉니다. 초기 부트스트랩의 ALARM에서 회복한 뒤 켜면 다음 ALARM 전이부터 전달됩니다. 수신 경로의 실제 전송 검증은 별도 승인 후 진행합니다.
