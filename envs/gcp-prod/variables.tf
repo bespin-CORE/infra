@@ -206,3 +206,49 @@ variable "db_deletion_protection" {
   type        = bool
   default     = true
 }
+
+# -----------------------------------------------------------------------------
+# modules/gcp/traffic — 외부 HTTPS LB·공지 버킷·Certificate Manager
+# -----------------------------------------------------------------------------
+
+variable "traffic_domain_name" {
+  description = "GCP LB Certificate Manager 대표 도메인"
+  type        = string
+  default     = "bespin-core.cloud"
+}
+
+variable "traffic_san_prefixes" {
+  description = "GCP 인증서 추가 SAN 접두사 목록 (dr = DR 전환 전 스모크 테스트용 dr.<도메인>, url_map host_rule 과 짝)"
+  type        = list(string)
+  default     = ["dr", "www"]
+}
+
+variable "traffic_enable_notice_cdn" {
+  description = "공지 페이지 Backend Bucket Cloud CDN 활성화 여부"
+  type        = bool
+  default     = true
+}
+
+variable "traffic_serve_app" {
+  description = "true 면 HTTPS LB 기본 경로를 공지 버킷 → GKE WEB NEG 로 전환 (enable_cluster_resources = true 필요)"
+  type        = bool
+  default     = false
+}
+
+variable "traffic_web_neg_name" {
+  description = "GKE vetcore-web Service 가 만드는 독립형 NEG 이름"
+  type        = string
+  default     = "vetcore-gcp-prod-pri-app-neg-web"
+}
+
+variable "traffic_web_neg_zone" {
+  description = "GKE 클러스터·NEG 존"
+  type        = string
+  default     = "asia-northeast3-a"
+}
+
+variable "traffic_cloud_armor_policy_self_link" {
+  description = "WEB 백엔드 서비스에 연결할 Cloud Armor 정책 self_link (선택 사항)"
+  type        = string
+  default     = null
+}

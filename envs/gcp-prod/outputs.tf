@@ -129,3 +129,29 @@ output "db_app_secret_id" {
 output "db_migration_job_id" {
   value = module.db.migration_job_id
 }
+
+# -----------------------------------------------------------------------------
+# modules/gcp/traffic — ① 파트(Route 53) 전달값 및 LB 상태
+# -----------------------------------------------------------------------------
+
+output "traffic_lb_ip_address" {
+  description = "Route 53 Secondary 레코드에 등록할 GCP 외부 HTTPS LB IP"
+  value       = module.traffic.lb_ip_address
+}
+
+output "traffic_cert_dns_auth_records" {
+  description = "Route 53 에 등록할 Certificate Manager DNS 인증용 CNAME 레코드"
+  value       = module.traffic.cert_dns_auth_records
+}
+
+output "traffic_notice_bucket_name" {
+  value = module.traffic.notice_bucket_name
+}
+
+output "traffic_backend_service_id" {
+  value = module.traffic.backend_service_id
+}
+
+output "traffic_serving_target" {
+  value = module.traffic.serving_target
+}

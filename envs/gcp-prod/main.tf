@@ -46,7 +46,7 @@ module "naming" {
 #   modules/gcp/iam         cmn    k8s       GKE 노드·ESO·Grafana SA
 #   modules/gcp/gke         app    k8s       GKE 클러스터 (vpc·iam 출력 사용)
 #   modules/gcp/db          db     data      Cloud SQL·DMS·덤프 버킷·Secret Manager
-#   modules/gcp/traffic     web    network   외부 LB·공지 버킷·인증서·Uptime/알림
+#   modules/gcp/traffic     web    network   ✅ 연결됨. 외부 LB·공지 버킷·인증서 (Phase 2에서 GKE NEG 연결)
 #
 # - 호출 형식 예시 (공통 변수 11개는 그대로 넘기고 tier·part 만 모듈 값으로 고정):
 #
@@ -191,4 +191,31 @@ module "db" {
   migration_job_desired_state = var.db_dms_desired_state
   backup_enabled              = var.db_backup_enabled
   deletion_protection         = var.db_deletion_protection
+}
+
+# 외부 HTTPS LB·공지 버킷·Certificate Manager 인증서 (Phase 1=공지, Phase 2=GKE WEB NEG)
+module "traffic" {
+  source = "../../modules/gcp/traffic"
+
+  project       = var.project
+  env           = var.env
+  cloud         = module.naming.default_labels["cloud"]
+  dr_role       = module.naming.default_labels["dr_role"]
+  team          = var.team
+  owner         = var.owner
+  cost_center   = var.cost_center
+  managed_by    = var.managed_by
+  tier          = "web"
+  lifecycle_tag = var.lifecycle_tag
+  part          = "network"
+
+  gcp_project_id               = var.gcp_project_id
+  domain_name                  = var.traffic_domain_name
+  san_prefixes                 = var.traffic_san_prefixes
+  enable_notice_cdn            = var.traffic_enable_notice_cdn
+  enable_app_backend           = var.enable_cluster_resources
+  serve_app                    = var.traffic_serve_app
+  web_neg_name                 = var.traffic_web_neg_name
+  web_neg_zone                 = var.traffic_web_neg_zone
+  cloud_armor_policy_self_link = var.traffic_cloud_armor_policy_self_link
 }
