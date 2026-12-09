@@ -211,6 +211,7 @@ module "gke" {
   part          = "k8s"
 
   gcp_project_id             = var.gcp_project_id
+  location                   = "${var.gcp_region}-a"
   network_self_link          = module.vpc.network_self_link
   subnet_self_link           = module.vpc.app_subnet_self_link
   pods_range_name            = module.vpc.gke_pods_range_name

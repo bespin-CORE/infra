@@ -33,8 +33,8 @@
 | `backend.tf` | `backend "gcs"` partial 설정 (`prefix = "envs/gcp-prod"`, bucket 은 init 시 주입) |
 | `providers.tf` | `google` 프로바이더 + `default_labels`(`module.naming.default_labels`, 9개) |
 | `common_variables.tf` | 모든 루트·모듈 공통 변수 11개 (해시 동일 유지, `bootstrap/gcp` 와 바이트 동일) |
-| `variables.tf` | 이 루트 전용 입력 (공통 3개 + 모듈별 `registry`·`vpc_`·`vpn_` 입력) |
-| `main.tf` | naming 모듈 + `registry`·`vpc`·`vpn` 모듈 호출 + 후속 모듈 연결 위치 주석 |
+| `variables.tf` | 이 루트 전용 입력 (공통 3개 + 모듈별 입력) |
+| `main.tf` | naming 모듈 + 서비스 모듈(`registry`·`vpc`·`vpn`·`iam`·`gke`·`db`·`traffic`) 호출 |
 | `outputs.tf` | 이름 접두사, 공통 라벨, Phase 값, 모듈 출력(`<모듈>_<출력>`) |
 | `terraform.tfvars.example` | 2단 tfvars 값 예시 (실제 `terraform.tfvars` 커밋 금지) |
 
