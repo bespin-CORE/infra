@@ -193,3 +193,13 @@ output "gke_system_node_pool_name" {
 output "gke_app_node_pool_name" {
   value = one(module.gke[*].app_node_pool_name)
 }
+
+output "traffic_armor_policy_id" {
+  description = "Cloud Armor 보안 정책 ID"
+  value       = module.traffic.armor_policy_id
+}
+
+output "traffic_armor_mode" {
+  description = "Cloud Armor 동작 모드 (preview / enforce)"
+  value       = module.traffic.armor_mode
+}

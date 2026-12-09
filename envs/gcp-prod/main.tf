@@ -282,4 +282,6 @@ module "traffic" {
   web_neg_name                 = var.traffic_web_neg_name
   web_neg_zone                 = var.traffic_web_neg_zone
   cloud_armor_policy_self_link = var.traffic_cloud_armor_policy_self_link
+  enable_armor                 = var.traffic_enable_armor
+  armor_mode                   = var.traffic_armor_mode
 }

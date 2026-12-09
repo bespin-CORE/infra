@@ -167,6 +167,7 @@ locals {
     gcp_notice_backend  = "${local.prefix}-pub-web-lb-bb-notice"
     gcp_lb_bs_app       = "${local.prefix}-pub-web-lb-bs-app"
     gcp_lb_hc_app       = "${local.prefix}-pub-web-lb-hc-app"
+    gcp_armor_policy    = "${local.prefix}-pub-web-armor"
     gcp_cert            = "${local.prefix}-pub-web-cert"
     gcp_cert_map        = "${local.prefix}-pub-web-cert-map"
     gcp_cert_dnsauth    = "${local.prefix}-pub-web-cert-dnsauth"
