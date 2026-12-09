@@ -48,11 +48,21 @@ resource "google_container_cluster" "this" {
   }
 
   master_authorized_networks_config {
-    cidr_blocks {
-      cidr_block   = var.mgmt_subnet_cidr
-      display_name = "mgmt-vm"
+    dynamic "cidr_blocks" {
+      for_each = [
+        for item in [
+          { cidr_block = var.mgmt_subnet_cidr, display_name = "mgmt-vm" },
+          var.app_subnet_cidr != null ? { cidr_block = var.app_subnet_cidr, display_name = "gke-nodes" } : null,
+          var.pods_cidr != null ? { cidr_block = var.pods_cidr, display_name = "gke-pods" } : null,
+        ] : item if item != null
+      ]
+      content {
+        cidr_block   = cidr_blocks.value.cidr_block
+        display_name = cidr_blocks.value.display_name
+      }
     }
-    gcp_public_cidrs_access_enabled = false
+    gcp_public_cidrs_access_enabled      = false
+    private_endpoint_enforcement_enabled = var.private_endpoint_enforcement_enabled
   }
 
   # Workload Identity: KSA → GSA (ESO 등). EKS Pod Identity 대응
@@ -98,6 +108,16 @@ resource "google_container_cluster" "this" {
   lifecycle {
     # 임시 기본 풀용 node_config 는 생성 후 쓰이지 않음 → 변경 감지 제외 (재생성 방지)
     ignore_changes = [node_config, initial_node_count]
+
+    precondition {
+      condition     = length(local.names["cluster"]) <= 40
+      error_message = "GKE 클러스터 이름은 40자 이하여야 합니다 (${local.names["cluster"]})."
+    }
+
+    precondition {
+      condition     = !var.private_endpoint_enforcement_enabled || (var.app_subnet_cidr != null && var.pods_cidr != null)
+      error_message = "private_endpoint_enforcement_enabled = true 일 때는 클러스터 내부(노드·파드) API 통신 허용을 위해 app_subnet_cidr 와 pods_cidr 를 지정해야 합니다."
+    }
   }
 }
 
@@ -111,6 +131,13 @@ resource "google_container_node_pool" "system" {
 
   # np_system_enabled=false 면 0대 (Cloud NAT 를 끄기 전에 먼저 내림)
   node_count = var.np_system_enabled ? var.np_system_node_count : 0
+
+  lifecycle {
+    precondition {
+      condition     = length(local.names["np_system"]) <= 40
+      error_message = "np-system 노드 풀 이름은 40자 이하여야 합니다 (${local.names["np_system"]})."
+    }
+  }
 
   management {
     auto_repair  = true
@@ -176,6 +203,11 @@ resource "google_container_node_pool" "app" {
 
   lifecycle {
     ignore_changes = [initial_node_count]
+
+    precondition {
+      condition     = length(local.names["np_app"]) <= 40
+      error_message = "np-app 노드 풀 이름은 40자 이하여야 합니다 (${local.names["np_app"]})."
+    }
   }
 
   management {

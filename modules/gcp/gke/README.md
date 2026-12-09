@@ -12,7 +12,7 @@ GCP DR(Pilot Light) 대기 클러스터입니다. **최소 구성**과 **`module
 | --- | --- |
 | 클러스터 | GKE Standard, **존 1개**(`asia-northeast3-a`), 릴리스 채널(기본 REGULAR), 기본 노드 풀 제거, `deletion_protection` |
 | 네트워크 | VPC-native(앱 서브넷 + `pods`·`services` 보조 대역), Dataplane V2(NetworkPolicy) |
-| 접근 | 프라이빗 노드 + 프라이빗 엔드포인트(기본), Master Authorized Networks = 관리 VM 대역만 |
+| 접근 | 프라이빗 노드 + 프라이빗 엔드포인트(기본), Master Authorized Networks (`private_endpoint_enforcement_enabled = true`, 관리 VM + 노드·파드 대역만) |
 | 인증 | Workload Identity (`<project>.svc.id.goog`), 노드는 `GKE_METADATA` |
 | 로그·지표 | Cloud Logging(SYSTEM + WORKLOADS), Cloud Monitoring(SYSTEM), Managed Prometheus 끔 |
 | 노드 `np-system` | 1대 고정, `node-role=system` 라벨, 테인트 토글(기본 끔), Shielded VM, COS_CONTAINERD, pd-balanced 30GB |
@@ -48,9 +48,9 @@ GCP DR(Pilot Light) 대기 클러스터입니다. **최소 구성**과 **`module
 
 ## 입력 (다른 모듈에서)
 
-- `module.vpc`: `network_self_link`, `app_subnet_self_link`, `gke_pods_range_name`, `gke_services_range_name`, `mgmt_subnet_cidr`
-- `module.iam`: 노드 GSA 이메일 (권한: `roles/logging.logWriter`, `roles/monitoring.metricWriter`, `roles/monitoring.viewer`, `roles/artifactregistry.reader`)
-- 루트: `var.gcp_project_id`
+- `module.vpc`: `network_self_link`, `app_subnet_self_link`, `gke_pods_range_name`, `gke_services_range_name`, `mgmt_subnet_cidr`, `app_subnet_cidr`
+- `module.iam`: 노드 GSA 이메일 (권한: `roles/container.defaultNodeServiceAccount`, `roles/artifactregistry.reader`)
+- 루트: `var.gcp_project_id`, `var.vpc_gke_pods_cidr` (`pods_cidr`)
 
 ## 노드 내리고 올리기
 
@@ -68,8 +68,8 @@ module "gke" {
   # 공통 11개
   project       = var.project
   env           = var.env
-  cloud         = var.cloud
-  dr_role       = var.dr_role
+  cloud         = module.naming.default_labels["cloud"]
+  dr_role       = module.naming.default_labels["dr_role"]
   team          = var.team
   owner         = var.owner
   cost_center   = var.cost_center
@@ -84,6 +84,8 @@ module "gke" {
   pods_range_name            = module.vpc.gke_pods_range_name
   services_range_name        = module.vpc.gke_services_range_name
   mgmt_subnet_cidr           = module.vpc.mgmt_subnet_cidr
+  app_subnet_cidr            = module.vpc.app_subnet_cidr
+  pods_cidr                  = var.vpc_gke_pods_cidr
   node_service_account_email = module.iam.gke_node_sa_email
 
   np_system_enabled     = var.gke_np_system_enabled

@@ -43,6 +43,28 @@ variable "mgmt_subnet_cidr" {
   }
 }
 
+variable "app_subnet_cidr" {
+  description = "GKE 노드 서브넷 대역 (module.vpc.app_subnet_cidr). private_endpoint_enforcement_enabled = true 일 때 노드 → API 통신 허용용"
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.app_subnet_cidr == null || can(cidrhost(var.app_subnet_cidr, 0))
+    error_message = "app_subnet_cidr 는 null 이거나 CIDR 형식이어야 합니다."
+  }
+}
+
+variable "pods_cidr" {
+  description = "GKE 파드 보조 대역 (루트 var.vpc_gke_pods_cidr). private_endpoint_enforcement_enabled = true 일 때 파드 → API 통신 허용용"
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.pods_cidr == null || can(cidrhost(var.pods_cidr, 0))
+    error_message = "pods_cidr 는 null 이거나 CIDR 형식이어야 합니다."
+  }
+}
+
 variable "node_service_account_email" {
   description = "노드 GSA 이메일 (module.iam, 이름 names.gcp_sa_gke_node). 로그·지표 쓰기와 Artifact Registry 읽기만 가진 최소 권한 SA"
   type        = string
@@ -81,6 +103,12 @@ variable "enable_private_endpoint" {
   default     = true
 }
 
+variable "private_endpoint_enforcement_enabled" {
+  description = "true 면 비공개 API 엔드포인트에도 master_authorized_networks_config 를 강제해 VPN 경유 외부 대역(AWS 등) 접근 차단"
+  type        = bool
+  default     = true
+}
+
 # -----------------------------------------------------------------------------
 # 시스템 노드 풀 np-system (EKS ng-system 대응) — Argo CD·ESO 상주
 # -----------------------------------------------------------------------------
@@ -95,6 +123,11 @@ variable "np_system_node_count" {
   description = "np-system 노드 수 (Pilot Light: 1대)"
   type        = number
   default     = 1
+
+  validation {
+    condition     = var.np_system_node_count >= 0 && floor(var.np_system_node_count) == var.np_system_node_count
+    error_message = "np_system_node_count 는 0 이상의 정수여야 합니다."
+  }
 }
 
 variable "np_system_machine_type" {
@@ -125,8 +158,8 @@ variable "np_app_min_node_count" {
   default     = 0
 
   validation {
-    condition     = var.np_app_min_node_count >= 0 && var.np_app_min_node_count <= 15
-    error_message = "np_app_min_node_count 는 0~15 여야 합니다 (파드 대역 /20 = 노드 최대 16대, np-system 1대 제외)."
+    condition     = var.np_app_min_node_count >= 0 && var.np_app_min_node_count <= 15 && floor(var.np_app_min_node_count) == var.np_app_min_node_count
+    error_message = "np_app_min_node_count 는 0~15 사이의 정수여야 합니다 (파드 대역 /20 = 노드 최대 16대, np-system 1대 제외)."
   }
 }
 
@@ -136,8 +169,8 @@ variable "np_app_max_node_count" {
   default     = 6
 
   validation {
-    condition     = var.np_app_max_node_count >= var.np_app_min_node_count && var.np_app_max_node_count <= 15
-    error_message = "np_app_max_node_count 는 np_app_min_node_count 이상 15 이하여야 합니다."
+    condition     = var.np_app_max_node_count >= var.np_app_min_node_count && var.np_app_max_node_count <= 15 && floor(var.np_app_max_node_count) == var.np_app_max_node_count
+    error_message = "np_app_max_node_count 는 np_app_min_node_count 이상 15 이하의 정수여야 합니다."
   }
 }
 
@@ -145,4 +178,9 @@ variable "node_disk_size_gb" {
   description = "노드 부트 디스크 크기 (EKS ng_system_disk_size 와 같은 30GB)"
   type        = number
   default     = 30
+
+  validation {
+    condition     = var.node_disk_size_gb >= 10 && floor(var.node_disk_size_gb) == var.node_disk_size_gb
+    error_message = "node_disk_size_gb 는 10 이상의 정수(GB)여야 합니다."
+  }
 }

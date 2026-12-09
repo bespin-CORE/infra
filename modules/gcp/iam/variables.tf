@@ -29,9 +29,14 @@ variable "artifact_registry_repository" {
 # -----------------------------------------------------------------------------
 
 variable "eso_secret_ids" {
-  description = "ESO 가 읽을 Secret Manager 시크릿 ID 목록. null 이면 naming 의 gcp_secret_db_app·gcp_secret_mail"
+  description = "ESO 가 읽을 Secret Manager 시크릿 ID 목록. null 이면 naming 의 gcp_secret_db_app·gcp_secret_mail (빈 목록 불가)"
   type        = list(string)
   default     = null
+
+  validation {
+    condition     = var.eso_secret_ids == null || (length(var.eso_secret_ids) > 0 && alltrue([for s in coalesce(var.eso_secret_ids, []) : length(trimspace(s)) > 0]))
+    error_message = "eso_secret_ids 는 null 이거나 비어 있지 않은 시크릿 ID 를 최소 1개 이상 포함해야 합니다."
+  }
 }
 
 variable "eso_namespace" {

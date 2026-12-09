@@ -43,8 +43,8 @@ module "iam" {
   # 공통 11개
   project       = var.project
   env           = var.env
-  cloud         = var.cloud
-  dr_role       = var.dr_role
+  cloud         = module.naming.default_labels["cloud"]
+  dr_role       = module.naming.default_labels["dr_role"]
   team          = var.team
   owner         = var.owner
   cost_center   = var.cost_center
