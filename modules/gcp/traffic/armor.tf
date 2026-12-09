@@ -33,7 +33,7 @@ locals {
     xss  = { priority = 1100, expression = "evaluatePreconfiguredWaf('xss-v422-stable', {'sensitivity': 1})" }
     lfi  = { priority = 1200, expression = "evaluatePreconfiguredWaf('lfi-v422-stable', {'sensitivity': 1})" }
     rce  = { priority = 1300, expression = "evaluatePreconfiguredWaf('rce-v422-stable', {'sensitivity': 1})" }
-    cve  = { priority = 1400, expression = "evaluatePreconfiguredWaf('cve-canary')" }
+    cve  = { priority = 1400, expression = "evaluatePreconfiguredWaf('cve-canary', {'sensitivity': 1})" }
   }
 }
 
