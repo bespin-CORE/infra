@@ -2,3 +2,4 @@
 # - modules/aws/edge 의 503 공지 페이지는 etag = filemd5() 로 S3 객체와 비교함
 #   → CRLF 로 체크아웃한 사람이 apply 하면 S3 에 CRLF 본이 올라가, LF 로 보는 CI drift 검사에서 항상 차이가 남
 modules/aws/edge/notice/index.html text eol=lf
+modules/gcp/traffic/notice/index.html text eol=lf

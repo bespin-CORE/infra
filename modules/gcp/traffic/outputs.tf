@@ -1,0 +1,55 @@
+# =============================================================================
+# modules/gcp/traffic/outputs.tf — ① 파트(Route 53) 전달값 및 LB 상태 출력
+# =============================================================================
+
+output "lb_ip_address" {
+  description = "GCP 외부 HTTPS LB 전역 고정 IP (① 파트 Route 53 Secondary 레코드 대상)"
+  value       = google_compute_global_address.lb.address
+}
+
+output "cert_dns_auth_records" {
+  description = "Certificate Manager DNS 인증용 CNAME 레코드 (① 파트 Route 53 에 등록해야 인증서 발급 완료)"
+  value = {
+    for key, auth in google_certificate_manager_dns_authorization.this :
+    local.cert_domain_map[key] => {
+      name = auth.dns_resource_record[0].name
+      type = auth.dns_resource_record[0].type
+      data = auth.dns_resource_record[0].data
+    }
+  }
+}
+
+output "cert_id" {
+  description = "Certificate Manager 인증서 리소스 ID"
+  value       = google_certificate_manager_certificate.this.id
+}
+
+output "cert_map_id" {
+  description = "Certificate Manager Certificate Map ID"
+  value       = google_certificate_manager_certificate_map.this.id
+}
+
+output "notice_bucket_name" {
+  description = "정적 공지 페이지 GCS 버킷 이름"
+  value       = google_storage_bucket.notice.name
+}
+
+output "notice_backend_bucket_id" {
+  description = "공지 페이지 Backend Bucket ID"
+  value       = google_compute_backend_bucket.notice.id
+}
+
+output "backend_service_id" {
+  description = "GKE WEB NEG 백엔드 서비스 ID (Phase 1 에서는 null)"
+  value       = var.enable_app_backend ? google_compute_backend_service.app[0].id : null
+}
+
+output "url_map_id" {
+  description = "HTTPS LB URL 맵 ID"
+  value       = google_compute_url_map.https.id
+}
+
+output "serving_target" {
+  description = "현재 HTTPS LB 기본 서빙 대상 (notice 또는 app)"
+  value       = (var.enable_app_backend && var.serve_app) ? "app" : "notice"
+}
