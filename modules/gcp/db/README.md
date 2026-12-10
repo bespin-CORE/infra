@@ -104,17 +104,16 @@ PSA 대역 이름은 입력으로 받지 않고 naming 값(`vetcore-gcp-prod-sec
 
 승격은 런북대로 `gcloud database-migration migration-jobs promote` (Terraform 이 아님). 승격이 끝나면 **LB 를 앱으로 돌리기 전에** 아래를 apply.
 
-1. 버킷 tfvars(`gs://<STATE_BUCKET>/tfvars/gcp-prod/terraform.tfvars`) 세 줄 변경 → 업로드 (`envs/gcp-prod` README "2단 tfvars 업로드")
+1. 버킷 tfvars(`gs://<STATE_BUCKET>/tfvars/gcp-prod/terraform.tfvars`) 두 줄 변경 → 업로드 (`envs/gcp-prod` README "2단 tfvars 업로드")
 
    ```hcl
    db_enable_dms     = false              # 끝난 DMS 작업·연결 프로필 정리 (이유는 아래)
    db_backup_enabled = true               # 자동 백업 + PITR 7일
-   db_cloudsql_tier  = "db-custom-2-8192" # 운영 RDS(db.m6i.large, 2 vCPU·8GB)와 같은 사양으로 키움
    ```
 
-   - 평소에는 복제만 받으므로 작은 사양(1 vCPU)으로 두고, 운영 트래픽을 받는 전환 때 키움
-   - 사양 변경은 재시작(연결 끊김) → 백업 켜기와 같은 apply 한 번으로 묶고, LB 를 앱으로 돌리기 전에 끝냄
-   - **코드 기본값 수정이나 `-var` 로 바꾸지 않음**. 버킷 tfvars 가 그대로면 다음 사람의 apply 가 백업 끄기·사양 줄이기로 되돌림. 코드 수정은 PR 이 필요해 RTO 안에 못 끝냄
+   - **사양(`db_cloudsql_tier`)은 올리지 않음** (`db-custom-1-3840` 유지, 2026-12 멘토링). 검증 환경이라 사양을 줄여 적용. 사양 변경 재시작이 없어 RTO 가 짧아짐
+   - 사양 변경 재시작이 없으므로, 앱 계정 재생성 뒤 기존 세션은 WAS 파드 재시작으로 끊음 (`DROP USER` 는 기존 세션을 끊지 않음, DB 규칙 9장 4번)
+   - **코드 기본값 수정이나 `-var` 로 바꾸지 않음**. 버킷 tfvars 가 그대로면 다음 사람의 apply 가 백업 끄기로 되돌림. 코드 수정은 PR 이 필요해 RTO 안에 못 끝냄
 
 2. `module.db` 만 대상으로 plan (다른 모듈의 apply 안 된 변경이 섞이지 않게)
 
@@ -124,10 +123,11 @@ PSA 대역 이름은 입력으로 받지 않고 naming 값(`vetcore-gcp-prod-sec
 
    plan 이 아래와 같은지 확인. 이 밖의 변경(특히 Cloud SQL 교체·삭제)이 보이면 apply 하지 않음
    - 삭제 3개: `google_database_migration_service_migration_job.this[0]`, `google_database_migration_service_connection_profile.rds_source[0]`, `google_database_migration_service_connection_profile.cloudsql_dest[0]`
-   - 변경 1개: `google_sql_database_instance.standby` 의 `backup_configuration` (백업·binlog 켜기, 보존 7일), `tier` (사양)
+   - 변경 1개: `google_sql_database_instance.standby` 의 `backup_configuration` (백업·binlog 켜기, 보존 7일)
 3. `terraform -chdir=envs/gcp-prod apply dr.tfplan` (plan 파일에 변수 값이 들어 있어 tfvars 없이 적용됨)
-4. 켜졌는지 확인 → `True True db-custom-2-8192`
+4. 켜졌는지 확인 → `True True db-custom-1-3840`
    `gcloud sql instances describe <instance_name> --format='value(settings.backupConfiguration.enabled,settings.backupConfiguration.binaryLogEnabled,settings.tier)'`
+   - 첫 백업은 전체 백업이라 오래 걸릴 수 있음 → 끝나기를 기다리지 않고 전환을 이어 감. 끝난 시각만 기록 (`gcloud sql backups list --instance=<instance_name>`)
 5. 장애가 정리되면 `-target` 없이 전체 plan → 남은 차이가 없는지 확인 (`-target` 은 예외 상황용)
 
 - `db_enable_dms = false` 를 같이 바꾸는 이유
@@ -144,7 +144,7 @@ PSA 대역 이름은 입력으로 받지 않고 naming 값(`vetcore-gcp-prod-sec
 - **CDC 중에는 복제 계정(`vetcore_repl`) 비밀번호를 바꾸지 않음**. provider 에서 `mysql.password` 가 ForceNew 라 Secret Manager 에 새 버전만 추가해도(최신 버전을 읽음) 다음 apply 에서 원본 프로필이 삭제 후 재생성됨 (작업이 쓰는 중이라 apply 실패 또는 복제 중단). 꼭 바꿔야 하면 작업 중지 → 프로필·작업 재생성 절차로 진행 (이전 작업 대상은 비어 있어야 하므로 새 Cloud SQL 필요)
 - `ignore_changes` 의 복제 관련 항목(`master_instance_name`, `replica_configuration`, `instance_type`, DMS 가 붙이는 라벨 `goog-dms-instance`)은 DMS 강등·승격 때문에 둠. 다른 팀원이 `envs/gcp-prod` 를 apply 해도 복제본을 건드리지 않게 하기 위함
 - 백업 설정은 `backup_enabled = true` 일 때만 코드에 들어감. DMS 가 복제 중 대상의 백업·PITR 을 기본값으로 바꾸는데(DMS 문서 "Terraform configuration drift"), 블록이 없으면 Terraform 이 이를 되돌리지 않음. 복제 중인 Cloud SQL 은 replica 라 자동 백업을 켤 수 없음 (Cloud SQL 문서)
-- 복제 중에는 이 인스턴스의 `cloudsql_tier` 등 사양을 바꾸지 않음 (재시작). 평소 사양은 DMS 시작 전에 확정, 키우는 것은 승격 후에만
+- 복제 중에는 이 인스턴스의 `cloudsql_tier` 등 사양을 바꾸지 않음 (재시작). 평소 사양은 DMS 시작 전에 확정 (승격 후에도 유지)
 - Cloud SQL 이름은 삭제 후 약 1주일 재사용할 수 없음
 
 ## 확인 필요 (팀 프로젝트 첫 DMS 실행에서 채움)
@@ -154,7 +154,7 @@ PSA 대역 이름은 입력으로 받지 않고 naming 값(`vetcore-gcp-prod-sec
   - 강등 후: **변경 없음** (2026-12-08)
   - CDC 중: DMS 가 `user_labels` 에 `goog-dms-instance = "true"` 를 붙여 차이 1건 → `ignore_changes` 에 이 키 추가 후 **변경 없음**
   - 승격 후: 미확인
-- [ ] 승격 후 세 줄 변경 plan 이 "삭제 3개 + 변경 1개" 뿐인지, apply 소요 시간 (DMS 삭제·사양 변경 재시작 포함, RTO 40분 안에 드는지)
+- [ ] 승격 후 두 줄 변경 plan 이 "삭제 3개 + 변경 1개" 뿐인지, apply 소요 시간 (DMS 삭제·백업 켜기, RTO 40분 안에 드는지), 백업 켜기로 재시작이 생기는지, 첫 백업 소요 시간
 - [ ] 평소 사양(1 vCPU)으로 부하 중 CDC 지연이 RPO 60초 안인지 (넘으면 평소 사양을 올림)
 - [x] VPN 경유 실측값 (전체 적재, CDC 진입, DML·DDL 지연)
   - 2026-12-08: `start` 요청 08:58:07 → `STARTING` → `FULL_DUMP` 09:00:12 (약 2분) → **CDC 09:09:34 (시작부터 약 11분 30초, 전체 적재 약 9분 20초)**. 유휴 상태 `replica_lag` 0초
