@@ -49,10 +49,11 @@ make plan-aws          # 읽기 전용 plan, tfvars는 state 버킷에서 받아
 
 ```bash
 # 끌 때
+# 0) tfvars: traffic_alarm_health_check_enabled = false → terraform apply (알람용 헬스체크 먼저 끄기)
+#    앱 파드(/dr-health)는 ng-system Taint 때문에 Karpenter 노드에서 돌아서, 1)에서 노드를 비우는 순간부터 실패가 쌓임
 kubectl delete nodepool --all          # 1) Karpenter 앱 노드 정리
 kubectl get nodeclaims                 #    비어 있을 때까지 대기
-# 2) tfvars: eks_ng_system_enabled = false, traffic_alarm_health_check_enabled = false → terraform apply
-#    (ng-system 0대 + 알람용 헬스체크 끄기. 헬스체크는 바로 꺼지고 노드는 몇 분 걸려 내려가므로 거짓 알림 틈이 없음)
+# 2) tfvars: eks_ng_system_enabled = false → terraform apply (ng-system 0대)
 kubectl get nodes                      # 3) No resources found 확인
 # 4) tfvars: vpc_enable_nat = false → terraform apply (-target 금지: 가드가 평가되지 않음)
 
@@ -63,7 +64,7 @@ kubectl get nodes                      # 3) No resources found 확인
 ```
 
 `traffic_alarm_health_check_enabled = true`는 `eks_ng_system_enabled = false`와 같이 쓸 수 없습니다 (validation, #77).
-노드를 끄면서 알람을 켜 둔 채 plan 하면 막힙니다. 조합 4가지는 `tests/alarm_health_check_toggle.tftest.hcl`(`terraform -chdir=envs/aws-prod test`, mock provider)로 확인합니다.
+노드를 끄면서 알람을 켜 둔 채 plan 하면 막힙니다 (0단계의 "노드 켜짐 + 알람 꺼짐"은 허용). 조합 4가지는 `tests/alarm_health_check_toggle.tftest.hcl`(`terraform -chdir=envs/aws-prod test`, mock provider)로 확인합니다.
 
 ## 로드맵 (단계별 모듈 추가)
 
