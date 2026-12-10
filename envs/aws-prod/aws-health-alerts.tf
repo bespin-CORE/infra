@@ -121,6 +121,27 @@ resource "aws_cloudwatch_event_target" "aws_health_test" {
   rule      = aws_cloudwatch_event_rule.aws_health_test[0].name
   target_id = "critical-sns"
   arn       = var.alerts_critical_sns_topic_arn
+
+  # 직접 넣은 이벤트는 Amazon Q Developer in chat applications 가 그대로 표시하지 못함 (AWS 서비스 이벤트만 기본 지원)
+  # → 사용자 지정 알림 스키마(version 1.0, source custom)로 바꿔 보내야 Slack 에 메시지가 뜸
+  input_transformer {
+    input_paths = {
+      service   = "$.detail.service"
+      eventType = "$.detail.eventTypeCode"
+      time      = "$.time"
+    }
+    input_template = <<-EOT
+      {
+        "version": "1.0",
+        "source": "custom",
+        "content": {
+          "textType": "client-markdown",
+          "title": ":rotating_light: [DR 훈련] AWS Health 장애 시뮬레이션",
+          "description": "*service*: <service>\n*eventTypeCode*: <eventType>\n*time*: <time>\n실제 장애가 아닌 vetcore.health.test 시연 이벤트입니다."
+        }
+      }
+    EOT
+  }
 }
 
 # -----------------------------------------------------------------------------

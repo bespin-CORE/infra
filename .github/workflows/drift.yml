@@ -115,8 +115,9 @@ jobs:
           if [ "${{ inputs.timing }}" = "after-bringup" ] && [ "$root" = "envs/aws-prod" ]; then
             tfvar() {
               # 마지막으로 지정한 값을 사용 (common → terraform.tfvars 순서, 뒤가 우선). 없으면 빈 문자열
+              # - 키가 없으면 grep 이 1 을 돌려 set -euo pipefail 로 단계가 멈추므로 || true 로 기본값 처리까지 가게 함
               grep -hE "^[[:space:]]*$1[[:space:]]*=" "${root}/common.tfvars" "${root}/terraform.tfvars" 2>/dev/null \
-                | tail -n1 | sed -E 's/^[^=]*=[[:space:]]*([a-z]+).*/\1/'
+                | tail -n1 | sed -E 's/^[^=]*=[[:space:]]*([a-z]+).*/\1/' || true
             }
             ng_system="$(tfvar eks_ng_system_enabled)"
             hc_create="$(tfvar traffic_create_alarm_health_check)"

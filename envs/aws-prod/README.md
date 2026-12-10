@@ -81,7 +81,7 @@ SNS 주제와 Slack 연결(Amazon Q Developer in chat applications)은 콘솔에
 
 - **SNS 주제 정책**: Critical 변수 2개에 값이 있으면 `aws_sns_topic_policy` 가 그 주제 정책 **전체**를 관리합니다. 콘솔 기본 정책(같은 계정 전체 권한, `AWS:SourceOwner`)을 그대로 넣고, `events.amazonaws.com` 의 `sns:Publish` 를 이 계정(`aws:SourceAccount`)·이 규칙 ARN(`aws:SourceArn`)으로만 허용합니다. 콘솔에서 정책을 따로 고쳐 두었다면 apply 때 덮어쓰므로 plan 에서 정책 diff 를 먼저 확인하세요.
 - **VictoriaMetrics 알람**: `actions_enabled = victoria_metrics_probe.actions_enabled && eks_ng_system_enabled`. teardown 중에는 probe heartbeat 가 끊겨 `breaching` 으로 울리므로 노드를 끄면 알림도 같이 꺼집니다.
-- **시연(DR 발표·훈련)**: 서울 Critical 이 연결된 상태에서 아래 명령으로 가짜 Health 이벤트를 넣으면 Slack Critical 채널로 옵니다 (`aws.*` source 는 PutEvents 로 보낼 수 없어 별도 source 사용).
+- **시연(DR 발표·훈련)**: 서울 Critical 이 연결된 상태에서 아래 명령으로 가짜 Health 이벤트를 넣으면 Slack Critical 채널로 옵니다 (`aws.*` source 는 PutEvents 로 보낼 수 없어 별도 source 사용). 이 규칙은 `input_transformer` 로 Amazon Q 사용자 지정 알림 스키마(`version 1.0`, `source custom`)로 바꿔 보내므로 "[DR 훈련]" 제목으로 표시됩니다.
 
 ```bash
 aws events put-events --region ap-northeast-2 --entries '[{"Source":"vetcore.health.test","DetailType":"AWS Health Event","Detail":"{\"service\":\"EC2\",\"eventTypeCategory\":\"issue\",\"eventTypeCode\":\"AWS_EC2_DR_DRILL\"}"}]'
