@@ -298,6 +298,18 @@ variable "traffic_create_alarm_health_check" {
   default     = false
 }
 
+variable "traffic_alarm_health_check_enabled" {
+  description = "알람용 헬스체크 켜기·끄기 (#77). 밤 teardown 때 false → 거짓 알림 방지. 켤 때는 노드·파드 Ready, health-aws/dr-health 200 확인 뒤 별도 apply"
+  type        = bool
+  default     = true
+
+  validation {
+    # 노드를 끈 채 알람을 켜 두면 매번 거짓 알림 → plan 에서 막음 (헬스체크를 안 만드는 환경은 검사 안 함)
+    condition     = !var.traffic_alarm_health_check_enabled || !var.traffic_create_alarm_health_check || var.eks_ng_system_enabled
+    error_message = "노드가 꺼진 상태(eks_ng_system_enabled=false)에서는 알람용 헬스체크를 켤 수 없습니다. teardown 때는 traffic_alarm_health_check_enabled=false 도 같이 지정하세요."
+  }
+}
+
 variable "traffic_enable_failover_dns" {
   description = "apex failover·www → apex·dr. 레코드 + 전환용 헬스체크. true 면 edge 의 apex·www Alias 를 끔 (켤 때 apply 2회, edge README)"
   type        = bool

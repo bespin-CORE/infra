@@ -63,6 +63,8 @@ resource "aws_route53_health_check" "alarm" {
   enable_sni        = true
   request_interval  = 30
   failure_threshold = 3
+  # count 로 끄면 ID 가 바뀌어 ⑤ 의 CloudWatch 알람(HealthCheckId 차원)이 끊기므로 disabled 로만 끔
+  disabled = !var.alarm_health_check_enabled
 
   tags = merge(local.web_tags, { Name = local.hc_names.alarm })
 }
