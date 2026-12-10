@@ -147,9 +147,12 @@ variable "np_system_taint" {
 # -----------------------------------------------------------------------------
 
 variable "np_app_machine_type" {
-  description = "np-app 머신 타입 (AWS 앱 노드 m6i.large 와 같은 2 vCPU / 8 GiB)"
+  # 12/10: e2-standard-2 는 WAS request(750m) + GKE 기본 DaemonSet 몫 때문에 노드당 WAS 1개만 들어가 VM 1:1 배치와 같았음.
+  # e2-standard-4(4 vCPU / 16 GiB)는 노드당 WAS(750m / 1536Mi) 4개 + WEB 수용 → DR 전환 때 0대에서 띄울 노드 수가 줄어듦.
+  # e2-highcpu-4(4 GiB)는 WAS 2개도 메모리가 부족해 제외. Pilot Light 평소 0대라 상시 비용 변화는 없음 (DR 가동 시간만 과금)
+  description = "np-app 머신 타입 (4 vCPU / 16 GiB, 노드당 WAS 최대 4개)"
   type        = string
-  default     = "e2-standard-2"
+  default     = "e2-standard-4"
 }
 
 variable "np_app_min_node_count" {
@@ -164,9 +167,11 @@ variable "np_app_min_node_count" {
 }
 
 variable "np_app_max_node_count" {
-  description = "np-app 최대 노드 수 (Cluster Autoscaler). DR 전환 WAS 2~6개 + 롤링 여유 고려 (파드 대역 /20 기준 최대 15)"
+  # 12/10: e2-standard-4 전환으로 노드당 WAS 최대 4개 → 3대면 WAS 피크 6개 + WEB 6개 + 롤링 여유를 수용.
+  # 6대 유지 시 최대 6 x 4 + np-system 2 = 26 vCPU 로 지역 CPU 할당량 초과 위험 → 3대(3 x 4 + 2 = 14 vCPU, 기존과 동일)
+  description = "np-app 최대 노드 수 (Cluster Autoscaler). e2-standard-4 기준 노드당 WAS 4개, DR 피크 WAS 6개 + 롤링 여유 (파드 대역 /20 기준 최대 15)"
   type        = number
-  default     = 6
+  default     = 3
 
   validation {
     condition     = var.np_app_max_node_count >= var.np_app_min_node_count && var.np_app_max_node_count <= 15 && floor(var.np_app_max_node_count) == var.np_app_max_node_count

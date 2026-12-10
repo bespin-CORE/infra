@@ -9,7 +9,7 @@
 | 키 | 이름 (`modules/naming`) | 쓰는 곳 | 권한 (범위) | AWS 대응 |
 | --- | --- | --- | --- | --- |
 | `gke_node` | `names.gcp_sa_gke_node` (`vetcore-prod-gke-node`) | GKE 노드 (`modules/gcp/gke`) | `roles/container.defaultNodeServiceAccount` (프로젝트, 로그·지표 쓰기용 GKE 최소 역할)<br>`roles/artifactregistry.reader` (**앱 저장소 1개만**) | EKS 노드 역할 |
-| `eso` | `names.gcp_sa_eso` (`vetcore-prod-eso`) | KSA `external-secrets/external-secrets` | `roles/secretmanager.secretAccessor` (**IAM 조건으로 `vetcore-prod-db-app`·`vetcore-prod-mail` 만**)<br>`roles/iam.workloadIdentityUser` (이 KSA 1개만) | pod-identity `eso` |
+| `eso` | `names.gcp_sa_eso` (`vetcore-prod-eso`) | KSA `external-secrets/external-secrets` | `roles/secretmanager.secretAccessor` (**IAM 조건으로 `vetcore-prod-db-app`·`vetcore-prod-mail`·`vetcore-prod-slack` 만**)<br>`roles/iam.workloadIdentityUser` (이 KSA 1개만) | pod-identity `eso` |
 
 - ESO 시크릿 범위는 시크릿별 바인딩 대신 IAM 조건(`resource.name.startsWith(".../secrets/<ID>/")`)으로 좁힙니다. 시크릿이 아직 없어도 적용할 수 있습니다.
 - Valkey 시크릿(`vetcore-prod-redis`)은 GCP 에 없어 넣지 않습니다.

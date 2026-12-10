@@ -22,10 +22,11 @@ module "naming" {
 locals {
   n = module.naming.names
 
-  # ESO 가 읽을 수 있는 시크릿 ID (기본: DB 앱 계정·메일 2개. Valkey 는 GCP 에 없음)
+  # ESO 가 읽을 수 있는 시크릿 ID (기본: DB 앱 계정·메일·Slack Webhook 3개. Valkey 는 GCP 에 없음)
   eso_secret_ids = coalesce(var.eso_secret_ids, [
-    local.n.gcp_secret_db_app, # vetcore-prod-db-app
-    local.n.gcp_secret_mail,   # vetcore-prod-mail
+    local.n.gcp_secret_db_app,         # vetcore-prod-db-app
+    local.n.gcp_secret_mail,           # vetcore-prod-mail
+    "${var.project}-${var.env}-slack", # vetcore-prod-slack
   ])
 
   # 시크릿별 바인딩 대신 프로젝트 바인딩 + IAM 조건으로 범위를 좁힘
