@@ -140,3 +140,36 @@ variable "armor_mode" {
     error_message = "armor_mode 는 preview 또는 enforce 입니다."
   }
 }
+
+# -----------------------------------------------------------------------------
+# Cloud Monitoring Uptime Check·알림 (monitoring.tf)
+# -----------------------------------------------------------------------------
+
+variable "enable_uptime_check" {
+  description = "dr.<domain> 앱 Uptime Check 생성 여부. Pilot Light 대기(WEB 파드 0개) 중에는 503 이라 false 유지, DR 전환 후 true (enable_app_backend = true 일 때만 생성)"
+  type        = bool
+  default     = false
+}
+
+variable "uptime_check_host" {
+  description = "Uptime Check 대상 호스트 (null 이면 dr.<domain_name>)"
+  type        = string
+  default     = null
+}
+
+variable "uptime_check_path" {
+  description = "Uptime Check 경로 (WEB nginx 헬스 경로와 같게)"
+  type        = string
+  default     = "/healthz"
+}
+
+variable "alert_notification_channels" {
+  description = "Uptime Check 실패 알림을 받을 Cloud Monitoring 알림 채널 ID 목록 (projects/<id>/notificationChannels/<번호>). 비우면 알림 정책 미생성"
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for c in var.alert_notification_channels : can(regex("^projects/[^/]+/notificationChannels/[0-9]+$", c))])
+    error_message = "alert_notification_channels 는 projects/<project>/notificationChannels/<번호> 형식이어야 합니다."
+  }
+}

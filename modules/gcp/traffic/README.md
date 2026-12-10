@@ -28,3 +28,11 @@ Phase 1 `apply` 직후 아래 두 출력을 확인해 Route 53(`envs/aws-prod`)�
   - 로그: 백엔드 서비스 `log_config`(전체 요청)로 Cloud Logging에 남습니다. preview 결과는 `jsonPayload.previewSecurityPolicy`에서 확인합니다.
   - rate limit은 부하 테스트 뒤 한도를 정해 추가합니다(priority 900 비워 둠). 넣을 때 k6 부하 발생기 IP와 상태 확인 IP는 먼저 allow로 뺍니다.
   - 외부 정책을 쓰려면 `enable_armor = false`로 두고 `cloud_armor_policy_self_link`에 `self_link`를 넘깁니다(둘을 같이 쓰면 plan에서 막힘).
+
+## Uptime Check·알림 (`monitoring.tf`)
+
+- 대상: `https://<uptime_check_host><uptime_check_path>` = 기본 `https://dr.<domain_name>/healthz` (60초 주기, 10초 타임아웃).
+  - `dr.<domain>` 은 `serve_app` 과 무관하게 항상 GKE WEB NEG 로 가므로 앱 상태를 그대로 봅니다. apex·www 는 평소 공지 버킷(모든 경로 200)이라 쓰지 않습니다.
+- **`enable_uptime_check` 기본 `false`**: Pilot Light 대기 중에는 np-app·WEB 파드가 0개라 NEG 엔드포인트가 없어 LB 가 503 을 줍니다. 켜 두면 평소에도 계속 실패하므로 DR 전환으로 WEB 파드가 뜬 뒤 `true` 로 켭니다. `enable_app_backend = false`(Phase 1)면 켜도 만들지 않습니다.
+- 알림 정책: `monitoring.googleapis.com/uptime_check/check_passed` 를 `ALIGN_FRACTION_TRUE` → 리전 간 `REDUCE_MAX` 가 `< 1` 로 180초 지속 = **모든 점검 리전에서 3회 연속 실패** → `alert_notification_channels`. 채널이 비어 있으면 정책 없이 Uptime Check 만 만듭니다.
+- 테스트: `terraform -chdir=modules/gcp/traffic test` (`tests/uptime_alerting.tftest.hcl`). NEG 데이터 소스 `self_link` 를 mock 이 채우지 못해 Phase 2 run 은 Uptime 리소스만 target 으로 plan 합니다.

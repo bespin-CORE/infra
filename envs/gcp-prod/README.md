@@ -48,6 +48,18 @@
 | `github_org` | `bespin-CORE` | registry ci-push SA 가장 허용 조직 |
 | `app_repo_name` | `app` | registry ci-push SA 가장 허용 레포 |
 
+#### Cloud Monitoring 알림 (`alerts_` 접두사, `traffic_enable_uptime_check`)
+| 변수 | 기본값 | 설명 |
+|---|---|---|
+| `alerts_critical_notification_channels` | `[]` | Critical 채널 ID 목록 → VPN 전체 터널 다운·DMS 복제 지연·DR 앱 Uptime 실패 |
+| `alerts_warning_notification_channels` | `[]` | Warning 채널 ID 목록 → VPN 일부 터널 다운(이중화 저하) |
+| `traffic_enable_uptime_check` | `false` | `dr.<domain>/healthz` Uptime Check. Pilot Light 대기 중에는 WEB 파드 0개라 503 → DR 전환 뒤 `true` |
+
+- 형식: `projects/<GCP_PROJECT_ID>/notificationChannels/<번호>` (validation). 채널은 콘솔·gcloud 로 사람이 먼저 만들고 ID 만 버킷 2단 tfvars 에 넣습니다. 실제 ID 는 코드·`terraform.tfvars.example` 에 적지 않습니다.
+- 기본값 `[]` 이면 알림 정책을 하나도 만들지 않습니다 → 기존 버킷 tfvars 로 CI 읽기 전용 plan 이 그대로 통과합니다.
+- `monitoring.googleapis.com` API 는 `bootstrap/gcp` 가 이미 켜 둡니다 (여기서 다시 켜지 않음).
+- 정책별 조건은 각 모듈 README (`modules/gcp/{vpn,db,traffic}`) 참고.
+
 ### `main.tf`
 - **`module "naming"`**: `cloud`·`dr_role` 은 조건식으로 항상 `gcp`·`standby`. 조건식을 쓰는 이유는 `common_variables.tf` 에 `tflint-ignore` 를 달 수 없어서, 변수를 참조해 `terraform_unused_declarations` 경고를 피하기 위함입니다 (`bootstrap/gcp` 와 같은 패턴).
 - **`default_labels` 범위**: `module.naming.default_labels` 에는 `project`·`env`·`cloud`·`dr_role`·`team`·`owner`·`cost_center`·`managed_by`·`part` 9개가 들어갑니다. `part` 는 루트 기본값(`network`)이고, **`tier`·`lifecycle` 은 들어가지 않습니다.**
@@ -99,6 +111,12 @@ terraform -chdir=envs/gcp-prod apply -var=enable_cluster_resources=true -target=
 
 # 3단계: 전체 PHASE=2 plan 확인 후 전체 apply (module.traffic 앱 백엔드 ↔ vetcore-web NEG 연결)
 make plan-gcp PHASE=2
+```
+
+### 단위 테스트 (mock provider, GCP 호출·자격 증명 없음)
+```bash
+terraform -chdir=envs/gcp-prod init -backend=false && terraform -chdir=envs/gcp-prod test      # tests/gcp_alerting.tftest.hcl (VPN·DB 알림)
+terraform -chdir=modules/gcp/traffic init -backend=false && terraform -chdir=modules/gcp/traffic test  # tests/uptime_alerting.tftest.hcl
 ```
 
 ### ⚠️ 주의사항

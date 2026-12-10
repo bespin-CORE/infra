@@ -24,3 +24,19 @@ output "router_name" {
 output "tunnel_names" {
   value = [for k in sort(keys(google_compute_vpn_tunnel.this)) : google_compute_vpn_tunnel.this[k].name]
 }
+
+output "alert_policies" {
+  description = "터널 다운 알림 정책 요약 (이름 → 기준값·지속시간·채널). 만들지 않은 정책은 빠짐. 루트 terraform test 확인용"
+  value = merge(
+    { for p in google_monitoring_alert_policy.vpn_all_tunnels_down : "all_tunnels_down" => {
+      threshold = p.conditions[0].condition_threshold[0].threshold_value
+      duration  = p.conditions[0].condition_threshold[0].duration
+      channels  = p.notification_channels
+    } },
+    { for p in google_monitoring_alert_policy.vpn_redundancy_degraded : "redundancy_degraded" => {
+      threshold = p.conditions[0].condition_threshold[0].threshold_value
+      duration  = p.conditions[0].condition_threshold[0].duration
+      channels  = p.notification_channels
+    } },
+  )
+}

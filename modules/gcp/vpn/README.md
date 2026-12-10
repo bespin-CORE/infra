@@ -93,3 +93,14 @@ AWS 쪽:
 - AWS: `aws_vpn_connection`은 write-only 를 지원하지 않아 AWS state(S3, 암호화·비공개)에는 남음
 - 양쪽 PSK 변수(`vpn_shared_secrets`·`vpn_preshared_keys`, 모듈 `shared_secrets`·`preshared_keys`)는 모두 `sensitive = true` → plan 출력에 `(sensitive value)`로만 찍힘. write-only 는 state 저장만 막고 plan 출력은 막지 않음
 - write-only 속성은 Terraform 1.11 이상 필요: `required_version = ">= 1.11"`, 로컬·CI 모두 `.terraform-version`(1.15.8)
+
+## 터널 다운 알림 (`monitoring.tf`)
+
+| 정책 | 조건 | 채널 변수 |
+|---|---|---|
+| `[Critical] ... all tunnels down` | `sum(tunnel_established) < 1` 120초 지속 (모든 터널 끊김 → AWS ↔ GCP 경로·DMS 중단) | `critical_notification_channels` |
+| `[Warning] ... redundancy degraded` | `sum(tunnel_established) < 터널 수` 300초 지속 (2터널 구성 = `< 2`, 일부 끊김) | `warning_notification_channels` |
+
+- 지표 `vpn.googleapis.com/tunnel_established`(터널별 1/0)를 60초 평균 → 전체 합(`REDUCE_SUM`) = 연결된 터널 수.
+- 범위: 같은 리전 + `metric.label.tunnel_name` 이 `<prefix>-pri-cmn-vpn-aws-` 로 시작하는 이 모듈 터널만.
+- 1단계(`aws_tunnels = []`)이거나 채널 목록이 비어 있으면 정책을 만들지 않습니다.

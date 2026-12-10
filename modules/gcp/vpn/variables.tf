@@ -113,3 +113,26 @@ variable "allow_icmp_from_aws" {
   type        = bool
   default     = true
 }
+
+# Cloud Monitoring 알림 채널 (monitoring.tf). 비우면 해당 알림 정책 미생성
+variable "critical_notification_channels" {
+  description = "모든 터널 끊김(Critical) 알림 채널 ID 목록 (projects/<id>/notificationChannels/<번호>)"
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for c in var.critical_notification_channels : can(regex("^projects/[^/]+/notificationChannels/[0-9]+$", c))])
+    error_message = "critical_notification_channels 는 projects/<project>/notificationChannels/<번호> 형식이어야 합니다."
+  }
+}
+
+variable "warning_notification_channels" {
+  description = "일부 터널 끊김(Warning, 이중화 저하) 알림 채널 ID 목록 (projects/<id>/notificationChannels/<번호>)"
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for c in var.warning_notification_channels : can(regex("^projects/[^/]+/notificationChannels/[0-9]+$", c))])
+    error_message = "warning_notification_channels 는 projects/<project>/notificationChannels/<번호> 형식이어야 합니다."
+  }
+}

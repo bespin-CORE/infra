@@ -63,3 +63,17 @@ output "armor_mode" {
   description = "Cloud Armor 동작 모드 (preview / enforce, enable_armor = false 면 null)"
   value       = var.enable_armor ? var.armor_mode : null
 }
+
+output "uptime_check_id" {
+  description = "dr.<domain> 앱 Uptime Check ID (enable_uptime_check = false 거나 Phase 1 이면 null)"
+  value       = one(google_monitoring_uptime_check_config.app[*].uptime_check_id)
+}
+
+output "alert_policies" {
+  description = "Uptime Check 실패 알림 정책 요약 (기준값·지속시간·채널). 만들지 않으면 빈 map. 루트 terraform test 확인용"
+  value = { for p in google_monitoring_alert_policy.uptime_app : "uptime_app" => {
+    threshold = p.conditions[0].condition_threshold[0].threshold_value
+    duration  = p.conditions[0].condition_threshold[0].duration
+    channels  = p.notification_channels
+  } }
+}
