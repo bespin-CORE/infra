@@ -105,3 +105,21 @@ variable "migration_job_desired_state" {
     error_message = "migration_job_desired_state 는 NOT_STARTED 또는 RUNNING 이어야 합니다."
   }
 }
+
+# Cloud Monitoring 알림 채널 (monitoring.tf). 비우면 복제 지연 알림 정책 미생성
+variable "critical_notification_channels" {
+  description = "DMS 복제 지연(Critical) 알림 채널 ID 목록 (projects/<id>/notificationChannels/<번호>)"
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for c in var.critical_notification_channels : can(regex("^projects/[^/]+/notificationChannels/[0-9]+$", c))])
+    error_message = "critical_notification_channels 는 projects/<project>/notificationChannels/<번호> 형식이어야 합니다."
+  }
+}
+
+variable "replication_lag_threshold_sec" {
+  description = "복제 지연 알림 기준(초). 이 값을 300초 넘게 초과하면 알림"
+  type        = number
+  default     = 60
+}

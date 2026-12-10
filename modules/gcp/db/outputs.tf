@@ -22,3 +22,12 @@ output "migration_job_id" {
   description = "DMS 이전 작업 ID (enable_dms = false 면 null). gcloud database-migration migration-jobs 에 사용"
   value       = one(google_database_migration_service_migration_job.this[*].migration_job_id)
 }
+
+output "alert_policies" {
+  description = "DMS 복제 지연 알림 정책 요약 (기준값·지속시간·채널). 만들지 않으면 빈 map. 루트 terraform test 확인용"
+  value = { for p in google_monitoring_alert_policy.replication_lag : "replication_lag" => {
+    threshold = p.conditions[0].condition_threshold[0].threshold_value
+    duration  = p.conditions[0].condition_threshold[0].duration
+    channels  = p.notification_channels
+  } }
+}

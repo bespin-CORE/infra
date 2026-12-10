@@ -278,6 +278,12 @@ variable "traffic_armor_mode" {
   default     = "preview"
 }
 
+variable "traffic_enable_uptime_check" {
+  description = "dr.<domain> 앱 Uptime Check 생성 (Phase 2 + WEB 파드 기동 후 true). Pilot Light 대기 중에는 503 이라 false"
+  type        = bool
+  default     = false
+}
+
 # -----------------------------------------------------------------------------
 # modules/gcp/gke (gke_ 접두사) — 설명: modules/gcp/gke/README.md
 # -----------------------------------------------------------------------------
@@ -304,4 +310,33 @@ variable "gke_deletion_protection" {
   description = "GKE 클러스터 삭제 보호 (내릴 때는 먼저 false 로 apply)"
   type        = bool
   default     = true
+}
+
+# -----------------------------------------------------------------------------
+# Cloud Monitoring 알림 채널 (alerts_ 접두사) — vpn·db·traffic 모듈 알림 정책에 공통 전달
+# - 채널은 콘솔·gcloud 로 사람이 먼저 만들고(Slack·이메일 등) ID 만 버킷 2단 tfvars 에 넣음
+# - 기본값 [] = 알림 정책을 하나도 만들지 않음 (CI 읽기 전용 plan 이 기존 tfvars 로 그대로 통과)
+# - 형식: projects/<프로젝트 ID>/notificationChannels/<번호>
+# -----------------------------------------------------------------------------
+
+variable "alerts_critical_notification_channels" {
+  description = "Critical 알림 채널 ID 목록 (VPN 전체 다운·DMS 복제 지연·DR 앱 Uptime 실패)"
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for c in var.alerts_critical_notification_channels : can(regex("^projects/[^/]+/notificationChannels/[0-9]+$", c))])
+    error_message = "alerts_critical_notification_channels 는 projects/<project>/notificationChannels/<번호> 형식이어야 합니다."
+  }
+}
+
+variable "alerts_warning_notification_channels" {
+  description = "Warning 알림 채널 ID 목록 (VPN 일부 터널 다운 = 이중화 저하)"
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for c in var.alerts_warning_notification_channels : can(regex("^projects/[^/]+/notificationChannels/[0-9]+$", c))])
+    error_message = "alerts_warning_notification_channels 는 projects/<project>/notificationChannels/<번호> 형식이어야 합니다."
+  }
 }

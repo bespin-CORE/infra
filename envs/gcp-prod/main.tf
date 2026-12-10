@@ -159,6 +159,10 @@ module "vpn" {
 
   shared_secrets_version = var.vpn_shared_secrets_version
 
+  # 터널 다운 알림 (모든 터널 = Critical, 일부 = Warning). 비우면 정책 미생성
+  critical_notification_channels = var.alerts_critical_notification_channels
+  warning_notification_channels  = var.alerts_warning_notification_channels
+
   # PSA(Cloud SQL) 는 피어링 대역이라 ALL_SUBNETS 에 안 들어감 → 직접 광고해야 DMS 응답이 돌아옴
   extra_advertised_ranges = [
     { range = module.vpc.psa_cidr, description = "PSA (Cloud SQL, DMS)" },
@@ -256,6 +260,9 @@ module "db" {
   migration_job_desired_state = var.db_dms_desired_state
   backup_enabled              = var.db_backup_enabled
   deletion_protection         = var.db_deletion_protection
+
+  # DMS 복제 지연 알림 (db_enable_dms = true 일 때만). 비우면 정책 미생성
+  critical_notification_channels = var.alerts_critical_notification_channels
 }
 
 # 외부 HTTPS LB·공지 버킷·Certificate Manager 인증서 (Phase 1=공지, Phase 2=GKE WEB NEG)
@@ -285,4 +292,8 @@ module "traffic" {
   cloud_armor_policy_self_link = var.traffic_cloud_armor_policy_self_link
   enable_armor                 = var.traffic_enable_armor
   armor_mode                   = var.traffic_armor_mode
+
+  # dr.<domain> 앱 Uptime Check (Pilot Light 대기 중에는 503 이라 기본 false) + 실패 알림
+  enable_uptime_check         = var.traffic_enable_uptime_check
+  alert_notification_channels = var.alerts_critical_notification_channels
 }

@@ -75,3 +75,12 @@ wif_pool_name = "projects/<GCP_PROJECT_NUMBER>/locations/global/workloadIdentity
 # gke_np_app_min_node_count = 0
 # gke_np_app_max_node_count = 3
 # gke_deletion_protection   = true
+
+# -----------------------------------------------------------------------------
+# Cloud Monitoring 알림 채널 — 비우면(기본 []) 알림 정책을 만들지 않음
+# - 채널은 콘솔·gcloud 로 먼저 만들고 ID 만 버킷 2단 tfvars 에 넣음 (실제 ID 를 여기 적지 않음)
+#   확인: gcloud beta monitoring channels list --format="value(name,displayName)"
+# -----------------------------------------------------------------------------
+# alerts_critical_notification_channels = ["projects/<GCP_PROJECT_ID>/notificationChannels/<CHANNEL_NUMBER>"]
+# alerts_warning_notification_channels  = ["projects/<GCP_PROJECT_ID>/notificationChannels/<CHANNEL_NUMBER>"]
+# traffic_enable_uptime_check           = false # DR 전환으로 WEB 파드가 뜬 뒤 true

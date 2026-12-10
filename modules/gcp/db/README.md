@@ -214,3 +214,10 @@ PSA 대역 이름은 입력으로 받지 않고 naming 값(`vetcore-gcp-prod-sec
   - 2026-12-08: `start` 요청 08:58:07 → `STARTING` → `FULL_DUMP` 09:00:12 (약 2분) → **CDC 09:09:34 (시작부터 약 11분 30초, 전체 적재 약 9분 20초)**. 유휴 상태 `replica_lag` 0초
   - 2026-12-09 (AWS 관리 EC2에서 RDS에 쓰고 Cloud SQL 조회, 유휴 상태): **DML 86~90ms (5회), DDL(`ADD COLUMN`) 80ms**. 측정값에 mysql 접속 시간 포함 → 실제 지연은 이보다 작음. 새로 만든 DB·`DROP DATABASE`도 넘어감
   - 2026-12-09 쓰기 부하 (같은 방식, 동시 50연결로 INSERT 1000건 = 약 15.8초, 초당 약 63건): **쓰기 끝 직후 81ms 안에 1000건 전부 반영**, 구간 내 `replica_lag`·`seconds_behind_master` 0초. 쓰기 속도는 EC2가 건마다 새로 접속하는 비용 때문이고 RDS CPU는 약 5%
+
+## 복제 지연 알림 (`monitoring.tf`)
+
+- 이 모듈은 Cloud SQL 읽기 복제본(`master_instance_name`)이 아니라 **DMS 연속 이전 작업 → Cloud SQL(대상, 복제본으로 강등)** 구조입니다. 그래서 Cloud SQL 복제본 지표를 씁니다.
+- 지표: `cloudsql.googleapis.com/database/replication/replica_lag` (초, `resource.label.database_id = "<프로젝트 ID>:<인스턴스 이름>"`).
+- 조건: 60초 평균 `> replication_lag_threshold_sec`(기본 60초) 가 300초 지속 → `critical_notification_channels` (Critical, RPO 영향).
+- `enable_dms = false` 이거나 채널 목록이 비어 있으면 만들지 않습니다. 승격 뒤에는 복제본이 아니라 값이 나오지 않아 울리지 않고, 승격 절차에서 `db_enable_dms = false` 로 바꾸면 정책도 같이 지워집니다.
