@@ -19,11 +19,11 @@ locals {
   n = module.naming.names
 
   names = {
-    instance   = local.n.gcp_sql_mysql     # vetcore-gcp-prod-sec-db-sql-standby
-    dms_src    = local.n.gcp_dms_src_rds   # RDS 원본 연결 프로필
-    dms_dst    = local.n.gcp_dms_dst_sql   # Cloud SQL 대상 연결 프로필
-    dms_job    = local.n.gcp_dms_job       # 연속 이전 작업
-    secret_app = local.n.gcp_secret_db_app # vetcore-prod-db-app
+    instance   = "${local.n.gcp_sql_mysql}${var.cloudsql_name_suffix}" # vetcore-gcp-prod-sec-db-sql-standby(+접미사)
+    dms_src    = local.n.gcp_dms_src_rds                               # RDS 원본 연결 프로필
+    dms_dst    = local.n.gcp_dms_dst_sql                               # Cloud SQL 대상 연결 프로필
+    dms_job    = local.n.gcp_dms_job                                   # 연속 이전 작업
+    secret_app = local.n.gcp_secret_db_app                             # vetcore-prod-db-app
     # naming 에 GCP 복제 계정 항목이 없어 같은 규칙으로 만듦 (AWS aws_secret_db_repl 에 대응)
     secret_repl = "${var.project}-${var.env}-db-repl" # vetcore-prod-db-repl
     psa         = local.n.gcp_psa                     # modules/gcp/vpc 가 같은 naming 값으로 만든 PSA 대역

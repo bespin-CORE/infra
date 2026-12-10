@@ -250,6 +250,7 @@ module "db" {
   psa_connection_id = module.vpc.psa_connection_id # PSA 연결 → Cloud SQL 생성 순서 보장
 
   cloudsql_tier               = var.db_cloudsql_tier
+  cloudsql_name_suffix        = var.db_cloudsql_name_suffix
   enable_dms                  = var.db_enable_dms
   rds_source_host             = var.db_rds_source_host
   migration_job_desired_state = var.db_dms_desired_state
