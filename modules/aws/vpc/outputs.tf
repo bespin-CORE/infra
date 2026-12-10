@@ -54,3 +54,8 @@ output "mgmt_instance_id" {
 output "mgmt_private_ip" {
   value = try(aws_instance.mgmt[0].private_ip, null)
 }
+
+output "dns_fault_injection_active" {
+  description = "장애 주입 규칙 그룹이 VPC에 연결돼 있는지 (true면 RDS 이름 조회가 NXDOMAIN)"
+  value       = length(aws_route53_resolver_firewall_rule_group_association.fault) > 0
+}
