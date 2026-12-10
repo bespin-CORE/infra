@@ -29,7 +29,7 @@ variable "artifact_registry_repository" {
 # -----------------------------------------------------------------------------
 
 variable "eso_secret_ids" {
-  description = "ESO 가 읽을 Secret Manager 시크릿 ID 목록. null 이면 naming 의 gcp_secret_db_app·gcp_secret_mail (빈 목록 불가)"
+  description = "ESO 가 읽을 수 있는 Secret Manager 시크릿 ID 목록. null 이면 naming 의 gcp_secret_db_app·gcp_secret_mail 과 <project>-<env>-slack (빈 목록 불가)"
   type        = list(string)
   default     = null
 

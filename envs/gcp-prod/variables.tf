@@ -288,9 +288,9 @@ variable "gke_np_app_min_node_count" {
 }
 
 variable "gke_np_app_max_node_count" {
-  description = "np-app 최대 노드 수 (Cluster Autoscaler). 파드 대역 /20 기준 최대 15"
+  description = "np-app 최대 노드 수 (Cluster Autoscaler). e2-standard-4 기준 3대 = WAS 최대 12개 수용, 지역 CPU 14 vCPU 이내. 파드 대역 /20 기준 최대 15"
   type        = number
-  default     = 6
+  default     = 3
 }
 
 variable "gke_deletion_protection" {

@@ -73,5 +73,5 @@ wif_pool_name = "projects/<GCP_PROJECT_NUMBER>/locations/global/workloadIdentity
 # -----------------------------------------------------------------------------
 # gke_np_system_enabled     = true
 # gke_np_app_min_node_count = 0
-# gke_np_app_max_node_count = 6
+# gke_np_app_max_node_count = 3
 # gke_deletion_protection   = true

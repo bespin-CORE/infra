@@ -16,7 +16,7 @@ GCP DR(Pilot Light) 대기 클러스터입니다. **최소 구성**과 **`module
 | 인증 | Workload Identity (`<project>.svc.id.goog`), 노드는 `GKE_METADATA` |
 | 로그·지표 | Cloud Logging(SYSTEM + WORKLOADS), Cloud Monitoring(SYSTEM), Managed Prometheus 끔 |
 | 노드 `np-system` | 1대 고정, `node-role=system` 라벨, 테인트 토글(기본 끔), Shielded VM, COS_CONTAINERD, pd-balanced 30GB |
-| 노드 `np-app` | Cluster Autoscaler `min 0 / max 6`(기본값), `node-role=app` 라벨, `node-role=app:NoSchedule` 테인트(기본 켬). 평시 0대 유지 |
+| 노드 `np-app` | Cluster Autoscaler `min 0 / max 3`(기본값), `e2-standard-4`(노드당 WAS 최대 4개), `node-role=app` 라벨, `node-role=app:NoSchedule` 테인트(기본 켬). 평시 0대 유지 |
 
 만들지 않는 것: 노드 자동 프로비저닝(NAP), Karpenter·KEDA·Argo Rollouts·LB Controller·모니터링 스택 (gitops `platform/gcp` 는 Argo CD·ESO 만)
 
@@ -26,7 +26,7 @@ GCP DR(Pilot Light) 대기 클러스터입니다. **최소 구성**과 **`module
 | --- | --- |
 | EKS 클러스터 (`...-pri-app-eks`) | GKE 클러스터 (`...-pri-app-gke`) |
 | `ng-system` 관리형 노드 그룹 | `np-system` 노드 풀 |
-| Karpenter NodePool (앱 노드) | `np-app` 노드 풀 (GKE Cluster Autoscaler `min 0 / max 6`) |
+| Karpenter NodePool (앱 노드) | `np-app` 노드 풀 (GKE Cluster Autoscaler `min 0 / max 3`) |
 | `eks_ng_system_enabled` | `np_system_enabled` |
 | `ng_system_taint` | `np_system_taint` |
 | 엔드포인트 Private Only + 관리 EC2 SG → 443 | 프라이빗 엔드포인트 + Master Authorized Networks(관리 VM 대역) |
@@ -55,7 +55,7 @@ GCP DR(Pilot Light) 대기 클러스터입니다. **최소 구성**과 **`module
 ## 노드 내리고 올리기
 
 - `np-system`: 루트 `gke_np_system_enabled = false` → 0대. Cloud NAT(`vpc_enable_nat = false`)를 끄기 전에 먼저 내립니다.
-- `np-app`: Cluster Autoscaler(`min 0 / max 6`)로 동작합니다. 평소 0대로 대기하며, DR 전환 시 **gitops `replicas 0 → 2`(피크 시 `4~6`) PR 머지만으로 노드가 자동 증설**됩니다(`terraform apply` 불필요). 복귀 때는 `replicas → 0` PR 머지 후 유휴 노드가 자동 축소됩니다.
+- `np-app`: Cluster Autoscaler(`min 0 / max 3`)로 동작합니다. 평소 0대로 대기하며, DR 전환 시 **gitops `replicas 0 → 2`(피크 시 `4~6`) PR 머지만으로 노드가 자동 증설**됩니다(`terraform apply` 불필요). 복귀 때는 `replicas → 0` PR 머지 후 유휴 노드가 자동 축소됩니다.
 - 클러스터 삭제: `gke_deletion_protection = false` 로 먼저 apply 한 뒤 삭제합니다.
 
 ## 루트 연결 예시 (`envs/gcp-prod/main.tf`)
