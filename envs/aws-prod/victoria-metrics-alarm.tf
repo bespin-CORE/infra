@@ -114,7 +114,10 @@ resource "aws_cloudwatch_metric_alarm" "victoria_metrics_probe" {
     Target      = local.victoria_metrics_probe_target
   }
 
-  actions_enabled = var.victoria_metrics_probe.actions_enabled
+  # 노드(ng-system)가 꺼진 밤 teardown 중에는 probe 가 돌 곳이 없어 heartbeat 가 끊기고
+  # treat_missing_data = "breaching" 때문에 거짓 알림이 감 → 노드가 켜져 있을 때만 알림을 보냄
+  # (알람 리소스 자체는 그대로 두므로 bring-up 뒤 apply 한 번으로 다시 알림이 켜짐)
+  actions_enabled = var.victoria_metrics_probe.actions_enabled && var.eks_ng_system_enabled
   alarm_actions   = [var.victoria_metrics_probe.sns_topic_arn]
 
   tags = local.victoria_metrics_probe_tags

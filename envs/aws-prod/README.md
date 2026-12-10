@@ -13,6 +13,9 @@ AWS 주 사이트(`dr_role = primary`) 인프라를 관리하는 Terraform 루�
 | `common_variables.tf` | 필수 태그 11개 값을 담은 공통 변수. 루트·Child Module 전체가 바이트 단위로 같은 파일 (`make check-common-vars`로 검사) |
 | `.terraform.lock.hcl` | provider 버전·해시 고정 (로컬·CI 동일 버전 보장) |
 | `main.tf` | `module "naming"`, `module "vpc"`, `module "iam"`, `module "traffic"`, `module "db"`, `module "cache"`, `module "edge"` 호출. `module "eks"`·`module "pod_identity"`는 `enable_cluster_resources = true`(Phase 2)일 때만 생성 (`count`). edge 의 CloudFront 는 `edge_create_cloudfront = true`(ALB 생성 후)일 때만 생성 |
+| `aws-health-alerts.tf` | Tier 0 AWS Health EventBridge 규칙 3개(서울·us-east-1·시연용)와 Critical SNS 주제 정책. 아래 "알림 연결" 참고 |
+| `victoria-metrics-alarm.tf` | VictoriaMetrics probe 알람 (us-east-1). 노드가 꺼져 있으면(`eks_ng_system_enabled = false`) 알림을 보내지 않음 |
+| `terraform.tfvars.example` | 알림 SNS·알람 헬스체크 값 예시 (플레이스홀더만) |
 | `guards.tf` | 실수 방지 가드 2개 (`phase_down_guard`, `nat_off_guard`). 아래 "가드" 참고 |
 | `variables.tf` | `aws_region`, 모듈별 입력(`<모듈명>_*`, 예: `vpc_enable_nat`) |
 | `outputs.tf` | 모듈 출력을 `<모듈명>_<출력명>`으로 다시 내보냄 (예: `vpc_vpc_id`) |
@@ -65,6 +68,27 @@ kubectl get nodes                      # 3) No resources found 확인
 
 `traffic_alarm_health_check_enabled = true`는 `eks_ng_system_enabled = false`와 같이 쓸 수 없습니다 (validation, #77).
 노드를 끄면서 알람을 켜 둔 채 plan 하면 막힙니다 (0단계의 "노드 켜짐 + 알람 꺼짐"은 허용). 조합 4가지는 `tests/alarm_health_check_toggle.tftest.hcl`(`terraform -chdir=envs/aws-prod test`, mock provider)로 확인합니다.
+
+## 알림 연결 (DR 알림 2단계)
+
+SNS 주제와 Slack 연결(Amazon Q Developer in chat applications)은 콘솔에서 만든 기존 주제를 씁니다. 변수 3개 모두 기본값 `null`이라 버킷 tfvars 에 값이 없어도 plan 이 통과하고 알림만 꺼집니다.
+
+| 변수 | 리전 | 연결 대상 |
+| --- | --- | --- |
+| `alerts_warning_sns_topic_arn` | ap-northeast-2 | RDS 알람 4종(`module.db`), Valkey 알람 4종(`module.cache`) |
+| `alerts_critical_sns_topic_arn` | ap-northeast-2 | AWS Health 규칙 1(EC2·ELASTICLOADBALANCING·RDS·EKS, `issue`), 시연용 규칙 3 |
+| `alerts_us_east_1_critical_sns_topic_arn` | us-east-1 | Route 53 `HealthCheckStatus` 알람(`module.traffic`), AWS Health 규칙 2(ROUTE53·CLOUDFRONT, `issue`). `victoria_metrics_probe` 의 기존 us-east-1 주제를 그대로 써도 됨 |
+
+- **SNS 주제 정책**: Critical 변수 2개에 값이 있으면 `aws_sns_topic_policy` 가 그 주제 정책 **전체**를 관리합니다. 콘솔 기본 정책(같은 계정 전체 권한, `AWS:SourceOwner`)을 그대로 넣고, `events.amazonaws.com` 의 `sns:Publish` 를 이 계정(`aws:SourceAccount`)·이 규칙 ARN(`aws:SourceArn`)으로만 허용합니다. 콘솔에서 정책을 따로 고쳐 두었다면 apply 때 덮어쓰므로 plan 에서 정책 diff 를 먼저 확인하세요.
+- **VictoriaMetrics 알람**: `actions_enabled = victoria_metrics_probe.actions_enabled && eks_ng_system_enabled`. teardown 중에는 probe heartbeat 가 끊겨 `breaching` 으로 울리므로 노드를 끄면 알림도 같이 꺼집니다.
+- **시연(DR 발표·훈련)**: 서울 Critical 이 연결된 상태에서 아래 명령으로 가짜 Health 이벤트를 넣으면 Slack Critical 채널로 옵니다 (`aws.*` source 는 PutEvents 로 보낼 수 없어 별도 source 사용).
+
+```bash
+aws events put-events --region ap-northeast-2 --entries '[{"Source":"vetcore.health.test","DetailType":"AWS Health Event","Detail":"{\"service\":\"EC2\",\"eventTypeCategory\":\"issue\",\"eventTypeCode\":\"AWS_EC2_DR_DRILL\"}"}]'
+```
+
+- **테스트**: `tests/dr_alerting.tftest.hcl` (null 기본값·전체 지정·리전 오류 3가지, mock provider)
+- **bring-up 확인**: `drift.yml` 을 `envs/aws-prod` · `after-bringup` 으로 돌리면 `eks_ng_system_enabled = true` 인데 `traffic_alarm_health_check_enabled = false`(그리고 `traffic_create_alarm_health_check = true`)일 때 job 이 실패합니다. 위 "켤 때" ③을 잊지 않게 하는 가드입니다.
 
 ## 로드맵 (단계별 모듈 추가)
 

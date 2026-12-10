@@ -1,0 +1,28 @@
+# =============================================================================
+# envs/aws-prod — terraform.tfvars 예시 (값 구조 안내용, 이번 PR 은 알림 관련 값만 정리)
+# - 실제 terraform.tfvars 는 커밋 금지 (.gitignore 의 *.tfvars 로 차단, 이 .example 만 예외)
+# - 실제 계정 ID·SNS ARN 을 넣지 않음 (플레이스홀더만 사용). 실제 값은 버킷 2단 tfvars 에만:
+#     s3://<STATE_BUCKET>/tfvars/aws-prod/terraform.tfvars
+# - 나머지 입력은 variables.tf 의 description·기본값을 따름
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# 알림 SNS 주제 (DR 알림 2단계) — 모두 선택, 기본값 null (없으면 알림만 꺼짐, plan 은 그대로 통과)
+# - SNS 주제·Slack 연결(Amazon Q Developer in chat applications)은 콘솔에서 만든 기존 주제를 씀
+# -----------------------------------------------------------------------------
+# 서울 Warning: RDS·Valkey CloudWatch 알람 4종씩
+# alerts_warning_sns_topic_arn = "arn:aws:sns:ap-northeast-2:<ACCOUNT_ID>:<WARNING_TOPIC_NAME>"
+
+# 서울 Critical: AWS Health(EC2·ELB·RDS·EKS) + 시연용 규칙. 값을 넣으면 이 주제 정책을 Terraform 이 관리
+# alerts_critical_sns_topic_arn = "arn:aws:sns:ap-northeast-2:<ACCOUNT_ID>:<CRITICAL_TOPIC_NAME>"
+
+# us-east-1 Critical: Route 53 HealthCheckStatus 알람 + AWS Health(ROUTE53·CLOUDFRONT)
+# - victoria_metrics_probe.sns_topic_arn 에 쓰는 기존 us-east-1 Critical 주제를 그대로 써도 됨
+# alerts_us_east_1_critical_sns_topic_arn = "arn:aws:sns:us-east-1:<ACCOUNT_ID>:<US_EAST_1_CRITICAL_TOPIC_NAME>"
+
+# -----------------------------------------------------------------------------
+# 노드·알람용 헬스체크 (teardown / bring-up 때 바꾸는 값, README "NAT 끄기·켜기 순서")
+# -----------------------------------------------------------------------------
+# eks_ng_system_enabled              = true
+# traffic_create_alarm_health_check  = true
+# traffic_alarm_health_check_enabled = true # bring-up 뒤 꼭 true 로 (drift.yml after-bringup 가 검사)
