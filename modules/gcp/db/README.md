@@ -144,11 +144,14 @@ PSA 대역 이름은 입력으로 받지 않고 naming 값(`vetcore-gcp-prod-sec
 
 전제: 페일백이 끝나 RDS 가 다시 원본(AWS 로 트래픽 복귀). RDS 보안 그룹의 GCP PSA 대역 규칙이 남아 있음.
 
-1. 승격된 인스턴스 이름을 확인해 팀 채널·진행 기록에 남긴 뒤 state 에서 분리 (인스턴스는 그대로 남음. 삭제 보호도 그대로)
+0. 팀 채널에 "gcp-prod apply 금지 (DMS 재구성 중)" 공지. 3번 apply 가 끝날 때까지 유지
+1. 승격된 인스턴스 이름을 확인해 팀 채널·진행 기록에 남기고, state 를 백업한 뒤 분리 (인스턴스는 그대로 남음. 삭제 보호도 그대로)
    - 5번은 CDC 안정 뒤라 1번과 시간 차이가 큼. 재구성할 때마다 이름이 달라지므로(원래 이름 → `-r2` → `-r3`) 여기서 기록한 이름을 5번에 씀
+   - 백업 파일에는 DMS 원본 프로필 비밀번호가 평문으로 들어 있음 ("주의" 첫 항목) → 레포 밖 비공개 위치에 두고 3번 apply 성공 후 삭제. state 버킷은 버전 관리가 켜져 있어 이전 버전으로도 되돌릴 수 있음
 
    ```bash
    terraform -chdir=envs/gcp-prod output -raw db_instance_name   # 이 이름을 기록
+   terraform -chdir=envs/gcp-prod state pull > ~/gcp-prod-before-rm.tfstate
    terraform -chdir=envs/gcp-prod state rm 'module.db.google_sql_database_instance.standby'
    ```
 
@@ -170,7 +173,12 @@ PSA 대역 이름은 입력으로 받지 않고 naming 값(`vetcore-gcp-prod-sec
 
 4. 이후는 "구축 순서" 2번(root)·4번(대상 강등)·5번(검증)·6번(RUNNING)·7번(앱 계정)·8번(plan 변경 없음)과 같음. `<instance_name>` 은 새 이름
    - 6번 시작 시점에 RDS 쓰기가 없어야 함 (1분 미만). AWS 가 서비스 중이므로 시작 시각을 팀에 공지
-   - 7번 시크릿 `vetcore-prod-db-app` 은 **새 사설 IP** 로 `MYSQL_URL` 을 바꿔 새 버전 등록
+   - 7번 시크릿 `vetcore-prod-db-app` 은 **새 사설 IP** 로 `MYSQL_URL` 을 바꿔 새 버전 등록 → 바로 GKE 에 반영 (ExternalSecret `refreshInterval` 이 1h 라 그대로 두면 최대 1시간 늦음)
+
+     ```bash
+     kubectl annotate externalsecret vetcore-db-app -n vetcore-prod force-sync=$(date +%s) --overwrite
+     kubectl delete pod -n vetcore-prod -l app=vetcore-was   # WAS 파드가 떠 있을 때만 (평소 replicas 0 이면 할 일 없음)
+     ```
    - 새 Cloud SQL 이 `READ_REPLICA_INSTANCE` 이고 RDS 에 쓴 행이 넘어오는지 확인 (건수만으로는 전체 적재와 구분 안 됨)
 5. CDC 가 안정되면 승격됐던 인스턴스 삭제 (Terraform 밖이므로 팀 채널에 공지 후 진행)
 
