@@ -144,9 +144,11 @@ PSA 대역 이름은 입력으로 받지 않고 naming 값(`vetcore-gcp-prod-sec
 
 전제: 페일백이 끝나 RDS 가 다시 원본(AWS 로 트래픽 복귀). RDS 보안 그룹의 GCP PSA 대역 규칙이 남아 있음.
 
-1. 승격된 인스턴스를 state 에서 분리 (인스턴스는 그대로 남음. 삭제 보호도 그대로)
+1. 승격된 인스턴스 이름을 확인해 팀 채널·진행 기록에 남긴 뒤 state 에서 분리 (인스턴스는 그대로 남음. 삭제 보호도 그대로)
+   - 5번은 CDC 안정 뒤라 1번과 시간 차이가 큼. 재구성할 때마다 이름이 달라지므로(원래 이름 → `-r2` → `-r3`) 여기서 기록한 이름을 5번에 씀
 
    ```bash
+   terraform -chdir=envs/gcp-prod output -raw db_instance_name   # 이 이름을 기록
    terraform -chdir=envs/gcp-prod state rm 'module.db.google_sql_database_instance.standby'
    ```
 
@@ -173,8 +175,10 @@ PSA 대역 이름은 입력으로 받지 않고 naming 값(`vetcore-gcp-prod-sec
 5. CDC 가 안정되면 승격됐던 인스턴스 삭제 (Terraform 밖이므로 팀 채널에 공지 후 진행)
 
    ```bash
-   gcloud sql instances patch vetcore-gcp-prod-sec-db-sql-standby --no-deletion-protection
-   gcloud sql instances delete vetcore-gcp-prod-sec-db-sql-standby
+   # 1번에서 기록한 이름. CLOUD_SQL_INSTANCE(승격됨)여야 함. READ_REPLICA_INSTANCE 면 지금 쓰는 복제본이니 멈춤
+   gcloud sql instances describe <1번에서 기록한 이름> --format='value(name,instanceType)'
+   gcloud sql instances patch <1번에서 기록한 이름> --no-deletion-protection
+   gcloud sql instances delete <1번에서 기록한 이름>
    ```
 
 - 인스턴스 이름이 바뀌므로 모니터링 대시보드·알림에서 인스턴스 이름을 쓰는 곳이 있으면 담당(⑤)에게 알림
