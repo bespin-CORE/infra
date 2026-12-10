@@ -44,6 +44,12 @@ variable "vpc_mgmt_install_k8s_tools" {
   default     = true
 }
 
+variable "vpc_dns_fault_injection_enabled" {
+  description = "DR 리허설 장애 주입: true면 RDS 주소 이름 조회를 NXDOMAIN 으로 막음 (DNS Firewall 을 VPC에 연결). 평소·리허설 종료 후 false"
+  type        = bool
+  default     = false
+}
+
 # -----------------------------------------------------------------------------
 # 2-Phase 스위치 (Makefile PHASE=1|2 가 -var=enable_cluster_resources 로 덮어씀)
 #   false(Phase 1): module.eks·module.pod_identity 를 만들지 않음 (iam 역할만 생성)

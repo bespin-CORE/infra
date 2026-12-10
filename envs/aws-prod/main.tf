@@ -38,6 +38,10 @@ module "vpc" {
   mgmt_root_volume_size_gb       = var.vpc_mgmt_root_volume_size_gb
   mgmt_extra_managed_policy_arns = var.vpc_mgmt_extra_managed_policy_arns
   mgmt_user_data                 = var.vpc_mgmt_install_k8s_tools ? file("${path.module}/../../scripts/setup-mgmt-ec2.sh") : null
+
+  # 장애 주입: RDS 주소를 NXDOMAIN 으로 막는 DNS Firewall. 켜고 끄는 건 vpc_dns_fault_injection_enabled
+  dns_fault_block_domains     = [module.db.address]
+  dns_fault_injection_enabled = var.vpc_dns_fault_injection_enabled
 }
 
 # Site-to-Site VPN ↔ GCP HA VPN (BGP) — 담당 ① (part = network)

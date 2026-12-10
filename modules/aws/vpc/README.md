@@ -12,6 +12,7 @@ AWS 주 사이트(서울) 네트워크와 관리 EC2. 담당 ① (`part = networ
 | NAT 2개 + EIP | AZ마다 1개 (한 AZ 장애 때 다른 AZ 아웃바운드 유지) | `pub-cmn-nat-2a`, `pub-cmn-eip-nat-2a` … |
 | 라우팅 테이블 | 퍼블릭 → IGW, 앱 → 같은 AZ NAT, DB → VPC 내부만 | `pub-cmn-rt`, `pri-cmn-rt-2a`, `sec-db-rt` |
 | 관리 EC2 | SG(인바운드 없음, SSM만), IAM 역할·프로파일, 인스턴스 | `pri-cmn-sg-mgmt`, `sec-cmn-iam-mgmt`, `pri-cmn-ec2-mgmt` |
+| 장애 주입 DNS Firewall | 도메인 목록·규칙 그룹(BLOCK, NXDOMAIN)·VPC 연결. 연결은 `dns_fault_injection_enabled`일 때만 (`dns_firewall.tf`) | `pri-cmn-dnsfw-fault` |
 
 ALB SG는 `modules/aws/edge`, RDS SG는 `modules/aws/db`에서 만듭니다.
 관리 EC2에서 EKS API(443)로 가는 허용 규칙은 `modules/aws/eks`가 클러스터 SG 쪽에 추가합니다.
@@ -55,12 +56,14 @@ ALB SG는 `modules/aws/edge`, RDS SG는 `modules/aws/db`에서 만듭니다.
 | `mgmt_instance_type`, `mgmt_root_volume_size_gb` | `t3.micro`, `30` | |
 | `mgmt_extra_managed_policy_arns` | `[]` | 기본은 SSM 접속만. ECR 푸시 등 필요할 때 추가 |
 | `mgmt_user_data` | `null` | 루트가 `scripts/setup-mgmt-ec2.sh`를 넘김 (kubectl·helm·k9s 등 설치) |
+| `dns_fault_block_domains` | `[]` | 장애 주입 때 막을 도메인. 루트가 `module.db.address`를 넘김. 비면 규칙 그룹도 안 만듦 |
+| `dns_fault_injection_enabled` | `false` | `true`면 규칙 그룹을 VPC에 연결 (도메인이 비어 있으면 validation이 막음) |
 
 ## 출력
 
 `vpc_id`, `vpc_cidr`, `public_subnet_ids`, `private_app_subnet_ids`, `private_db_subnet_ids`,
 `private_route_table_ids`, `db_route_table_id`, `nat_public_ips`, `mgmt_sg_id`, `mgmt_iam_role_arn`,
-`mgmt_instance_profile_name`, `mgmt_instance_id`, `mgmt_private_ip`
+`mgmt_instance_profile_name`, `mgmt_instance_id`, `mgmt_private_ip`, `dns_fault_injection_active`
 
 앱 서브넷 ID는 NAT 경로가 생긴 뒤 넘깁니다 (EKS 노드가 아웃바운드 없이 먼저 떠서 조인에 실패하는 것 방지).
 
@@ -72,3 +75,8 @@ ALB SG는 `modules/aws/edge`, RDS SG는 `modules/aws/db`에서 만듭니다.
 - **앱 라우팅 테이블 `route`**: `dynamic` 블록 대신 속성(`=`) 형식을 씁니다. 블록 형식은 0개가 될 때 기존 경로를 지우지 않아 blackhole 경로가 남습니다.
 - **관리 EC2**: 앱 서브넷 2a, SSM Session Manager로만 접속(IMDSv2). EKS API가 Private Only라 kubectl·helm은 여기서 씁니다.
   `ami`·`user_data`는 `ignore_changes` — 새 AMI가 나와도 인스턴스를 다시 만들지 않습니다.
+- **장애 주입 DNS Firewall** (DR 리허설): VPC 안에서 RDS 주소를 물으면 NXDOMAIN이 돌아옵니다.
+  - 켜기·끄기: 루트 `vpc_dns_fault_injection_enabled = true/false` → apply. 바뀌는 건 연결 리소스 1건뿐입니다 (규칙 그룹은 늘 있음).
+  - 켠 뒤 **WAS 재시작**이 필요합니다. 이미 열린 커넥션 풀(HikariCP)은 DNS를 다시 묻지 않습니다.
+  - 반영 지연: CoreDNS 캐시(기본 30초)·JVM DNS 캐시 때문에 켜고 끈 효과가 최대 수십 초 늦게 보일 수 있습니다. 끈 뒤에도 NXDOMAIN 캐시가 남아 있다가 풀립니다. 리허설 때 "apply 완료 → 점검 페이지"와 "끄기 → 정상" 시간을 따로 잽니다.
+  - 영향 범위: VPC 안 모든 조회(WAS, 관리 EC2, 모니터링 exporter 포함). GCP DMS는 GCP 쪽에서 이름을 조회하고 VPN으로 붙어서 영향이 없습니다. 관리 EC2에서 DB에 붙어야 하면 IP로 접속합니다.

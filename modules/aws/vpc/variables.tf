@@ -61,3 +61,21 @@ variable "mgmt_extra_managed_policy_arns" {
   type        = list(string)
   default     = []
 }
+
+# 장애 주입 (dns_firewall.tf). DR 리허설 전용
+variable "dns_fault_block_domains" {
+  description = "장애 주입 때 NXDOMAIN 으로 막을 도메인 (보통 RDS 주소 하나). 빈 목록이면 규칙 그룹을 만들지 않음"
+  type        = list(string)
+  default     = []
+}
+
+variable "dns_fault_injection_enabled" {
+  description = "true면 장애 주입 규칙 그룹을 VPC에 연결 (RDS 이름 조회 차단). 리허설 때만 켜고 끝나면 false"
+  type        = bool
+  default     = false
+
+  validation {
+    condition     = !var.dns_fault_injection_enabled || length(var.dns_fault_block_domains) > 0
+    error_message = "dns_fault_injection_enabled = true 는 dns_fault_block_domains 가 있을 때만 쓸 수 있습니다."
+  }
+}
