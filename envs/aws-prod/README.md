@@ -51,12 +51,19 @@ make plan-aws          # 읽기 전용 plan, tfvars는 state 버킷에서 받아
 # 끌 때
 kubectl delete nodepool --all          # 1) Karpenter 앱 노드 정리
 kubectl get nodeclaims                 #    비어 있을 때까지 대기
-# 2) tfvars: eks_ng_system_enabled = false → terraform apply (ng-system 0대)
+# 2) tfvars: eks_ng_system_enabled = false, traffic_alarm_health_check_enabled = false → terraform apply
+#    (ng-system 0대 + 알람용 헬스체크 끄기. 헬스체크는 바로 꺼지고 노드는 몇 분 걸려 내려가므로 거짓 알림 틈이 없음)
 kubectl get nodes                      # 3) No resources found 확인
 # 4) tfvars: vpc_enable_nat = false → terraform apply (-target 금지: 가드가 평가되지 않음)
 
-# 켤 때: vpc_enable_nat = true, eks_ng_system_enabled = true → terraform apply → NodePool 다시 적용
+# 켤 때
+# ① tfvars: vpc_enable_nat = true, eks_ng_system_enabled = true → terraform apply → NodePool 다시 적용
+# ② 노드·파드 Ready, curl -s https://health-aws.<도메인>/dr-health → 200(UP) 확인
+# ③ tfvars: traffic_alarm_health_check_enabled = true → terraform apply (알람 다시 켜기, 잊지 말 것)
 ```
+
+`traffic_alarm_health_check_enabled = true`는 `eks_ng_system_enabled = false`와 같이 쓸 수 없습니다 (validation, #77).
+노드를 끄면서 알람을 켜 둔 채 plan 하면 막힙니다. 조합 4가지는 `tests/alarm_health_check_toggle.tftest.hcl`(`terraform -chdir=envs/aws-prod test`, mock provider)로 확인합니다.
 
 ## 로드맵 (단계별 모듈 추가)
 

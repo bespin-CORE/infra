@@ -209,16 +209,17 @@ module "traffic" {
   enable_notice_bucket             = var.traffic_enable_notice_bucket
 
   # Route 53 헬스체크·DR failover 레코드 (Q39). CloudFront·영역 값은 edge 출력에서 받음
-  domain_name               = var.edge_domain_name
-  zone_id                   = module.edge.zone_id
-  cloudfront_domain_name    = module.edge.cloudfront_domain_name
-  cloudfront_hosted_zone_id = module.edge.cloudfront_hosted_zone_id
-  create_alarm_health_check = var.traffic_create_alarm_health_check
-  enable_failover_dns       = var.traffic_enable_failover_dns
-  gcp_lb_ip                 = var.traffic_gcp_lb_ip
-  gcp_cert_dns_auth_records = var.traffic_gcp_cert_dns_auth_records
-  dr_failover_active        = var.traffic_dr_failover_active
-  dr_failover_confirm       = var.traffic_dr_failover_confirm
+  domain_name                = var.edge_domain_name
+  zone_id                    = module.edge.zone_id
+  cloudfront_domain_name     = module.edge.cloudfront_domain_name
+  cloudfront_hosted_zone_id  = module.edge.cloudfront_hosted_zone_id
+  create_alarm_health_check  = var.traffic_create_alarm_health_check
+  alarm_health_check_enabled = var.traffic_alarm_health_check_enabled
+  enable_failover_dns        = var.traffic_enable_failover_dns
+  gcp_lb_ip                  = var.traffic_gcp_lb_ip
+  gcp_cert_dns_auth_records  = var.traffic_gcp_cert_dns_auth_records
+  dr_failover_active         = var.traffic_dr_failover_active
+  dr_failover_confirm        = var.traffic_dr_failover_confirm
 }
 
 # 로드맵 4단계 — RDS MySQL 8.4 (담당 ④)

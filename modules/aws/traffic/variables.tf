@@ -79,6 +79,12 @@ variable "create_alarm_health_check" {
   default     = false
 }
 
+variable "alarm_health_check_enabled" {
+  description = "알람용 헬스체크를 켜 둘지. false면 disabled(검사 중지, 리소스·ID는 유지 → ⑤ 알람 차원 HealthCheckId 그대로). 밤 teardown 때 false"
+  type        = bool
+  default     = true
+}
+
 variable "enable_failover_dns" {
   description = "apex failover(Primary CloudFront / Secondary GCP LB)·www → apex·dr 레코드와 전환용 헬스체크 생성. true 로 켜기 전 edge create_apex_www_alias = false 를 먼저 apply"
   type        = bool

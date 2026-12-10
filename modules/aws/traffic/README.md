@@ -17,7 +17,8 @@ CloudFront 입구 계층과 연동되는 **S3 스토리지 및 수명주기(Life
    * 추후 CloudFront 배포 및 OAC 구성 시 OAC 읽기 권한 버킷 정책을 추가 연결합니다.
 
 4. **Route 53 헬스체크 · DR failover 레코드 (`dns.tf`, Q39)**
-   * 알람용 헬스체크 `…-pub-web-r53-hc-alarm`: `health-aws.<도메인>/dr-health` HTTPS 30초 × 3회, 레코드 미부착 → ⑤ us-east-1 CloudWatch 알람 대상 (`create_alarm_health_check`)
+   * 알람용 헬스체크 `…-pub-web-r53-hc-alarm`: `health-aws.<도메인>/dr-health` HTTPS 30초 × 3회, 레코드 미부착 → ⑤ us-east-1 CloudWatch 알람 대상 (`create_alarm_health_check`).
+     밤 teardown 때는 `alarm_health_check_enabled = false`로 **disabled**만 바꿈 (지우면 ID가 바뀌어 ⑤ 알람의 `HealthCheckId` 차원이 끊김). 순서는 envs/aws-prod README "NAT 끄기·켜기 순서"
    * 전환용 헬스체크 `…-pub-web-r53-hc-primary`: apex Primary 에 부착, **항상 `disabled = true`** (항상 정상 → 자동 전환 없음). 전환 때 `invert_healthcheck` 만 true → 항상 비정상 → Secondary
    * `enable_failover_dns = true`: apex A Primary(CloudFront Alias) / Secondary(GCP LB IP, TTL 60), `www` → apex Alias, `dr.` → GCP LB (전환 전 시험)
    * AAAA 는 만들지 않음 (GCP LB IPv4 전용, 전환 뒤 IPv6 로 AWS 에 남는 경로 방지)
