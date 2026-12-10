@@ -186,3 +186,37 @@ resource "aws_route53_record" "gcp_cert_auth" {
   ttl     = 300
   records = [each.value.data]
 }
+
+# -----------------------------------------------------------------------------
+# 5) 알람용 헬스체크 → CloudWatch 알람 (us-east-1)
+# - Route 53 헬스체크 지표(AWS/Route53 HealthCheckStatus)는 us-east-1 에만 쌓이므로 us_east_1 provider 로 만듦
+# - 1분 Minimum 이 3분 연속 1 미만(=비정상)이면 ALARM. 30초 × 3회 실패 판정과 합쳐 대략 4~5분 안에 알림
+# - teardown 때 헬스체크를 disabled 로 바꾸면 지표가 끊김 → notBreaching 으로 두어 거짓 알림을 막음
+# - SNS 주제가 없으면(null) 알람은 만들되 actions_enabled = false 로 알림만 끔
+# -----------------------------------------------------------------------------
+resource "aws_cloudwatch_metric_alarm" "health_check" {
+  count    = var.create_alarm_health_check ? 1 : 0
+  provider = aws.us_east_1
+
+  alarm_name          = "${local.hc_names.alarm}-status"
+  alarm_description   = "${local.health_check_fqdn}${var.health_check_path} Route 53 헬스체크 실패 (AWS 주 사이트 응답 없음). DR 런북 확인"
+  namespace           = "AWS/Route53"
+  metric_name         = "HealthCheckStatus"
+  statistic           = "Minimum"
+  period              = 60
+  evaluation_periods  = 3
+  datapoints_to_alarm = 3
+  comparison_operator = "LessThanThreshold"
+  threshold           = 1
+  treat_missing_data  = "notBreaching"
+
+  dimensions = {
+    HealthCheckId = aws_route53_health_check.alarm[0].id
+  }
+
+  actions_enabled = var.alarm_sns_topic_arn != null
+  alarm_actions   = var.alarm_sns_topic_arn != null ? [var.alarm_sns_topic_arn] : []
+  ok_actions      = var.alarm_sns_topic_arn != null ? [var.alarm_sns_topic_arn] : []
+
+  tags = merge(local.web_tags, { Name = "${local.hc_names.alarm}-status" })
+}

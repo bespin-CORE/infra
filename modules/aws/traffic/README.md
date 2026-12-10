@@ -19,6 +19,8 @@ CloudFront 입구 계층과 연동되는 **S3 스토리지 및 수명주기(Life
 4. **Route 53 헬스체크 · DR failover 레코드 (`dns.tf`, Q39)**
    * 알람용 헬스체크 `…-pub-web-r53-hc-alarm`: `health-aws.<도메인>/dr-health` HTTPS 30초 × 3회, 레코드 미부착 → ⑤ us-east-1 CloudWatch 알람 대상 (`create_alarm_health_check`).
      밤 teardown 때는 `alarm_health_check_enabled = false`로 **disabled**만 바꿈 (지우면 ID가 바뀌어 ⑤ 알람의 `HealthCheckId` 차원이 끊김). 순서는 envs/aws-prod README "NAT 끄기·켜기 순서"
+   * 알람 `…-pub-web-r53-hc-alarm-status` (us-east-1, `aws.us_east_1` provider): `AWS/Route53` `HealthCheckStatus` 1분 Minimum < 1 이 3번 연속이면 ALARM, 지표 없음은 `notBreaching` (teardown 때 disabled 로 지표가 끊겨도 울리지 않음).
+     `alarm_sns_topic_arn`(us-east-1)이 있으면 ALARM·OK 를 그 주제로 보내고, `null` 이면 알람만 만들고 `actions_enabled = false`. `create_alarm_health_check = true` 일 때만 생성
    * 전환용 헬스체크 `…-pub-web-r53-hc-primary`: apex Primary 에 부착, **항상 `disabled = true`** (항상 정상 → 자동 전환 없음). 전환 때 `invert_healthcheck` 만 true → 항상 비정상 → Secondary
    * `enable_failover_dns = true`: apex A Primary(CloudFront Alias) / Secondary(GCP LB IP, TTL 60), `www` → apex Alias, `dr.` → GCP LB (전환 전 시험)
    * AAAA 는 만들지 않음 (GCP LB IPv4 전용, 전환 뒤 IPv6 로 AWS 에 남는 경로 방지)

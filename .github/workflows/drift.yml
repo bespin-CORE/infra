@@ -106,6 +106,31 @@ jobs:
             gcloud storage cp "gs://${GCP_STATE_BUCKET}/tfvars/${area}/terraform.tfvars" "${root}/terraform.tfvars" --quiet
           fi
 
+          # [after-bringup 가드] envs/aws-prod 를 올린 뒤 알람용 헬스체크를 다시 켜는 것(README "켤 때" ③)을 잊지 않게 함
+          # - 노드가 켜져 있는데(eks_ng_system_enabled 가 true 또는 미지정=기본 true)
+          #   알람용 헬스체크가 있고(traffic_create_alarm_health_check = true) 꺼져 있으면(traffic_alarm_health_check_enabled = false)
+          #   Route 53 알람이 울리지 않는 상태 → ::error 로 남기고 job 실패 처리 (drift plan 은 그대로 돌림)
+          # - 값만 grep 으로 읽고 tfvars 내용은 로그에 출력하지 않음 (public 레포 로그 노출 방지)
+          guard_failed=0
+          if [ "${{ inputs.timing }}" = "after-bringup" ] && [ "$root" = "envs/aws-prod" ]; then
+            tfvar() {
+              # 마지막으로 지정한 값을 사용 (common → terraform.tfvars 순서, 뒤가 우선). 없으면 빈 문자열
+              # - 키가 없으면 grep 이 1 을 돌려 set -euo pipefail 로 단계가 멈추므로 || true 로 기본값 처리까지 가게 함
+              grep -hE "^[[:space:]]*$1[[:space:]]*=" "${root}/common.tfvars" "${root}/terraform.tfvars" 2>/dev/null \
+                | tail -n1 | sed -E 's/^[^=]*=[[:space:]]*([a-z]+).*/\1/' || true
+            }
+            ng_system="$(tfvar eks_ng_system_enabled)"
+            hc_create="$(tfvar traffic_create_alarm_health_check)"
+            hc_enabled="$(tfvar traffic_alarm_health_check_enabled)"
+            if [ "${ng_system:-true}" = "true" ] && [ "${hc_create:-false}" = "true" ] && [ "${hc_enabled:-true}" = "false" ]; then
+              echo "::error title=Route 53 alarm health check is still disabled::eks_ng_system_enabled = true 인데 traffic_alarm_health_check_enabled = false 입니다. /dr-health 200 확인 뒤 버킷 tfvars 를 true 로 바꾸고 apply 하세요 (envs/aws-prod README NAT 끄기·켜기 순서 ③)."
+              guard_failed=1
+            else
+              echo "After-bringup guard passed (alarm health check state is consistent with node state)."
+            fi
+          fi
+          echo "guard_failed=${guard_failed}" >> "$GITHUB_OUTPUT"
+
           if [ "$cloud" = "aws" ]; then state_bucket="${AWS_STATE_BUCKET}"; else state_bucket="${GCP_STATE_BUCKET}"; fi
           terraform -chdir="${root}" init -input=false -backend-config="bucket=${state_bucket}" >/dev/null
           set +e
@@ -143,3 +168,11 @@ jobs:
       - name: Fail job on error (exit 1)
         if: steps.drift.outputs.exit_code == '1'
         run: exit 1
+
+      # after-bringup 가드 실패(알람용 헬스체크를 다시 켜지 않음)는 drift 결과와 상관없이 job 실패 처리
+      # - drift 알림(위 Slack 단계)과 별개로 Actions 화면에서 빨간색으로 보이게 함
+      - name: Fail job on after-bringup guard (alarm health check still off)
+        if: steps.drift.outputs.guard_failed == '1'
+        run: |
+          echo "::error::envs/aws-prod after-bringup: traffic_alarm_health_check_enabled 를 true 로 바꾸고 apply 하세요."
+          exit 1

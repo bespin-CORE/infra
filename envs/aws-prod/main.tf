@@ -220,6 +220,9 @@ module "traffic" {
   gcp_cert_dns_auth_records  = var.traffic_gcp_cert_dns_auth_records
   dr_failover_active         = var.traffic_dr_failover_active
   dr_failover_confirm        = var.traffic_dr_failover_confirm
+
+  # 알람용 헬스체크 HealthCheckStatus 알람 (us-east-1). null 이면 알람은 만들되 알림은 보내지 않음
+  alarm_sns_topic_arn = var.alerts_us_east_1_critical_sns_topic_arn
 }
 
 # 로드맵 4단계 — RDS MySQL 8.4 (담당 ④)
@@ -251,6 +254,9 @@ module "db" {
 
   # gcp_dms: GCP PSA 대역(Cloud SQL·DMS)에서 VPN 경유 3306. null 이면 규칙 없음
   allowed_cidr_blocks = var.vpn_gcp_psa_cidr == null ? {} : { gcp_dms = var.vpn_gcp_psa_cidr }
+
+  # RDS 알람 4종 → 서울 Warning SNS (null 이면 알람만 만들고 알림은 보내지 않음, 기존 동작과 같음)
+  alarm_sns_topic_arn = var.alerts_warning_sns_topic_arn
 }
 
 # 로드맵 4단계 — ElastiCache for Valkey, 세션·캐시 (담당 ④)
@@ -281,6 +287,9 @@ module "cache" {
   # vetcore/prod/redis 는 apply 때마다 Terraform 이 새 토큰으로 다시 씀 → 잃을 값이 없음
   # destroy 때 바로 지워 다음 apply 에서 같은 이름으로 다시 만들 수 있게 함
   secret_recovery_window_days = 0
+
+  # Valkey 알람 4종 → 서울 Warning SNS (null 이면 알람만 만들고 알림은 보내지 않음)
+  alarm_sns_topic_arn = var.alerts_warning_sns_topic_arn
 }
 
 # 외부 진입: ACM 2개(서울·us-east-1)·ALB 보안 그룹·CloudFront(VPC origin → LBC 내부 ALB)·Route 53 Alias

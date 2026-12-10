@@ -142,3 +142,9 @@ variable "dr_failover_confirm" {
   type        = string
   default     = ""
 }
+
+variable "alarm_sns_topic_arn" {
+  description = "알람용 헬스체크 HealthCheckStatus 알람(us-east-1)을 보낼 SNS 주제 ARN (us-east-1). null 이면 알람만 만들고 알림은 보내지 않음"
+  type        = string
+  default     = null
+}
