@@ -20,6 +20,19 @@ variable "psa_connection_id" {
 # ---------------------------------------------------------------------------
 # Cloud SQL (docs/DB 규칙.md 1·7장)
 # ---------------------------------------------------------------------------
+# 승격한 인스턴스는 DMS 대상으로 다시 못 쓰고(빈 인스턴스만 가능), 지운 이름은 약 1주일 재사용 불가
+# → DMS 재구성 때 승격된 인스턴스를 state 에서 분리(보관)하고 접미사를 바꿔 새로 만듦 (README "DMS 재구성")
+variable "cloudsql_name_suffix" {
+  description = "Cloud SQL 인스턴스 이름 접미사 (예: -r2). 빈 값이면 naming 기본 이름"
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = can(regex("^(-[a-z0-9]+)?$", var.cloudsql_name_suffix))
+    error_message = "cloudsql_name_suffix 는 빈 값이거나 -로 시작하는 소문자·숫자여야 합니다 (예: -r2)."
+  }
+}
+
 variable "cloudsql_tier" {
   description = "Cloud SQL 머신 타입. 사양 변경은 재시작이므로 성능 테스트로 확정해 DMS 시작 전에 반영"
   type        = string

@@ -57,6 +57,7 @@ module "db" {
   psa_connection_id = module.vpc.psa_connection_id # PSA 연결 → Cloud SQL 순서 보장
 
   cloudsql_tier               = var.db_cloudsql_tier
+  cloudsql_name_suffix        = var.db_cloudsql_name_suffix # DMS 재구성 때만 (예: -r2)
   enable_dms                  = var.db_enable_dms
   rds_source_host             = var.db_rds_source_host     # tfvars (AWS state 를 읽지 않음)
   migration_job_desired_state = var.db_dms_desired_state
@@ -135,7 +136,48 @@ PSA 대역 이름은 입력으로 받지 않고 naming 값(`vetcore-gcp-prod-sec
   - 원본 프로필이 장애 난 RDS 를 계속 가리킴
 - 연결 프로필을 지워도 Cloud SQL 은 지워지지 않음 (삭제 보호 2중)
 - 전제: GCP state 가 GCS 에 있어야 함 (AWS 장애 중에도 state 읽기·잠금). 장애 중 apply 할 사람·환경은 런북에 미리 정함
-- 페일백 뒤 DMS 재구성은 **새 Cloud SQL** 대상으로 함 (승격된 인스턴스 재사용 안 함)
+- 페일백 뒤 DMS 재구성은 **새 Cloud SQL** 대상으로 함 (승격된 인스턴스 재사용 안 함) → 아래 "DMS 재구성"
+
+## DMS 재구성 (승격 후 다시 복제를 걸 때)
+
+승격한 인스턴스는 DMS 대상으로 다시 쓸 수 없음 (대상은 빈 인스턴스여야 함). 지운 Cloud SQL 이름은 약 1주일 재사용할 수 없으므로, 승격된 인스턴스는 **state 에서 분리해 보관**하고 **접미사를 붙인 새 이름**으로 만듦.
+
+전제: 페일백이 끝나 RDS 가 다시 원본(AWS 로 트래픽 복귀). RDS 보안 그룹의 GCP PSA 대역 규칙이 남아 있음.
+
+1. 승격된 인스턴스를 state 에서 분리 (인스턴스는 그대로 남음. 삭제 보호도 그대로)
+
+   ```bash
+   terraform -chdir=envs/gcp-prod state rm 'module.db.google_sql_database_instance.standby'
+   ```
+
+2. 버킷 tfvars 변경 → 업로드
+
+   ```hcl
+   db_cloudsql_name_suffix = "-r2"         # 다음 재구성 때는 -r3. 한 번 정한 뒤 되돌리지 않음 (바꾸면 인스턴스 교체)
+   db_enable_dms           = true
+   db_backup_enabled       = false         # 복제본은 백업을 켤 수 없음
+   db_dms_desired_state    = "NOT_STARTED"
+   ```
+
+3. `module.db` plan → **추가 4개만**(Cloud SQL 1, 연결 프로필 2, 이전 작업 1)인지 확인. 삭제·교체가 보이면 apply 하지 않음
+
+   ```bash
+   make plan DIR=envs/gcp-prod OUT=gcp.tfplan EXTRA="-target=module.db"
+   terraform -chdir=envs/gcp-prod apply gcp.tfplan && rm -f envs/gcp-prod/gcp.tfplan
+   ```
+
+4. 이후는 "구축 순서" 2번(root)·4번(대상 강등)·5번(검증)·6번(RUNNING)·7번(앱 계정)·8번(plan 변경 없음)과 같음. `<instance_name>` 은 새 이름
+   - 6번 시작 시점에 RDS 쓰기가 없어야 함 (1분 미만). AWS 가 서비스 중이므로 시작 시각을 팀에 공지
+   - 7번 시크릿 `vetcore-prod-db-app` 은 **새 사설 IP** 로 `MYSQL_URL` 을 바꿔 새 버전 등록
+   - 새 Cloud SQL 이 `READ_REPLICA_INSTANCE` 이고 RDS 에 쓴 행이 넘어오는지 확인 (건수만으로는 전체 적재와 구분 안 됨)
+5. CDC 가 안정되면 승격됐던 인스턴스 삭제 (Terraform 밖이므로 팀 채널에 공지 후 진행)
+
+   ```bash
+   gcloud sql instances patch vetcore-gcp-prod-sec-db-sql-standby --no-deletion-protection
+   gcloud sql instances delete vetcore-gcp-prod-sec-db-sql-standby
+   ```
+
+- 인스턴스 이름이 바뀌므로 모니터링 대시보드·알림에서 인스턴스 이름을 쓰는 곳이 있으면 담당(⑤)에게 알림
 
 ## 주의
 
@@ -145,7 +187,7 @@ PSA 대역 이름은 입력으로 받지 않고 naming 값(`vetcore-gcp-prod-sec
 - `ignore_changes` 의 복제 관련 항목(`master_instance_name`, `replica_configuration`, `instance_type`, DMS 가 붙이는 라벨 `goog-dms-instance`)은 DMS 강등·승격 때문에 둠. 다른 팀원이 `envs/gcp-prod` 를 apply 해도 복제본을 건드리지 않게 하기 위함
 - 백업 설정은 `backup_enabled = true` 일 때만 코드에 들어감. DMS 가 복제 중 대상의 백업·PITR 을 기본값으로 바꾸는데(DMS 문서 "Terraform configuration drift"), 블록이 없으면 Terraform 이 이를 되돌리지 않음. 복제 중인 Cloud SQL 은 replica 라 자동 백업을 켤 수 없음 (Cloud SQL 문서)
 - 복제 중에는 이 인스턴스의 `cloudsql_tier` 등 사양을 바꾸지 않음 (재시작). 평소 사양은 DMS 시작 전에 확정 (승격 후에도 유지)
-- Cloud SQL 이름은 삭제 후 약 1주일 재사용할 수 없음
+- Cloud SQL 이름은 삭제 후 약 1주일 재사용할 수 없음 → 재구성 때는 `db_cloudsql_name_suffix` 로 새 이름 ("DMS 재구성")
 
 ## 확인 필요 (팀 프로젝트 첫 DMS 실행에서 채움)
 

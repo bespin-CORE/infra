@@ -180,6 +180,13 @@ variable "db_cloudsql_tier" {
   default     = "db-custom-1-3840"
 }
 
+# DMS 재구성 때만 바꿈 (승격된 인스턴스는 state rm 으로 분리·보관 → 새 이름으로 생성). 모듈 README "DMS 재구성"
+variable "db_cloudsql_name_suffix" {
+  description = "Cloud SQL 인스턴스 이름 접미사 (예: -r2). 빈 값이면 기본 이름"
+  type        = string
+  default     = ""
+}
+
 variable "db_enable_dms" {
   description = "DMS 연결 프로필·이전 작업 생성. VPN 터널·RDS SG(PSA 대역)·복제 계정 준비 후 true"
   type        = bool
