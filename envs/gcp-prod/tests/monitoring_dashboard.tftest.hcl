@@ -49,6 +49,16 @@ run "dashboard_phase1" {
     condition     = strcontains(google_monitoring_dashboard.vetcore_dr.dashboard_json, "database/network/connections") && strcontains(google_monitoring_dashboard.vetcore_dr.dashboard_json, "non-evictable")
     error_message = "Cloud SQL 연결 수는 database/network/connections, 노드 메모리는 non-evictable 만 써야 합니다."
   }
+  # XyChart 임계선에 color·direction 이 있으면 실제 apply 에서 400 (value·label·targetAxis 만 허용)
+  assert {
+    condition = alltrue(flatten([
+      for t in jsondecode(google_monitoring_dashboard.vetcore_dr.dashboard_json).mosaicLayout.tiles : [
+        for th in try(t.widget.xyChart.thresholds, []) :
+        length(setsubtract(keys(th), ["value", "label", "targetAxis"])) == 0
+      ]
+    ]))
+    error_message = "XyChart threshold 에는 value·label·targetAxis 만 넣어야 합니다 (color·direction 금지)."
+  }
   assert {
     condition     = !strcontains(google_monitoring_dashboard.vetcore_dr.dashboard_json, "cluster_name")
     error_message = "Phase 1 에는 GKE 클러스터 필터가 없어야 합니다."

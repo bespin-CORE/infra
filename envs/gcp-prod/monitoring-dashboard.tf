@@ -37,14 +37,14 @@ locals {
       title = "## 1. DR 핵심 상태 — HA VPN & DB 복제\nAWS ↔ GCP 경로(HA VPN)와 RDS → Cloud SQL DMS 복제가 살아 있는지 먼저 확인합니다."
       charts = [
         {
-          title = "HA VPN 터널 연결 수 (빨강 < 1 전체 끊김, 노랑 < ${local.dash_vpn_expected_tunnels} 이중화 저하)"
+          title = "HA VPN 터널 연결 수 (임계선: < 1 전체 끊김, < ${local.dash_vpn_expected_tunnels} 이중화 저하)"
           datasets = [{
             filter = "metric.type=\"vpn.googleapis.com/tunnel_established\" AND ${local.dash_vpn_filter}"
             align  = "ALIGN_MEAN", reduce = "REDUCE_SUM", group_by = [], plot = "LINE", legend = "연결된 터널 수"
           }]
           thresholds = [
-            { value = 1, color = "RED", direction = "BELOW", label = "전체 끊김 (< 1)" },
-            { value = local.dash_vpn_expected_tunnels, color = "YELLOW", direction = "BELOW", label = "이중화 저하 (< ${local.dash_vpn_expected_tunnels})" },
+            { value = 1, label = "전체 끊김 (< 1)" },
+            { value = local.dash_vpn_expected_tunnels, label = "이중화 저하 (< ${local.dash_vpn_expected_tunnels})" },
           ]
         },
         {
@@ -62,12 +62,12 @@ locals {
           thresholds = []
         },
         {
-          title = "Cloud SQL DMS 복제 지연 (초, 빨강 60s = 알림 기준)"
+          title = "Cloud SQL DMS 복제 지연 (초, 임계선 60s = 알림 기준)"
           datasets = [{
             filter = "metric.type=\"cloudsql.googleapis.com/database/mysql/replication/seconds_behind_master\" AND ${local.dash_sql_filter}"
             align  = "ALIGN_MAX", reduce = "REDUCE_MAX", group_by = [], plot = "LINE", legend = "seconds_behind_master"
           }]
-          thresholds = [{ value = 60, color = "RED", direction = "ABOVE", label = "복제 지연 60s" }]
+          thresholds = [{ value = 60, label = "복제 지연 60s" }]
         },
         {
           # mysql/connections 는 공개 지표가 아님 → MySQL 현재 연결 수 gauge 는 database/network/connections
@@ -92,7 +92,7 @@ locals {
           filter = "metric.type=\"cloudsql.googleapis.com/database/${m.metric}\" AND ${local.dash_sql_filter}"
           align  = "ALIGN_MEAN", reduce = "REDUCE_MAX", group_by = [], plot = "LINE", legend = m.title
         }]
-        thresholds = [{ value = 0.8, color = "YELLOW", direction = "ABOVE", label = "80%" }]
+        thresholds = [{ value = 0.8, label = "80%" }]
       }]
     },
     {
@@ -128,7 +128,7 @@ locals {
               align  = "ALIGN_MEAN", reduce = "REDUCE_MEAN", group_by = [], plot = "LINE", legend = "메모리(non-evictable) allocatable 사용률"
             },
           ]
-          thresholds = [{ value = 0.8, color = "YELLOW", direction = "ABOVE", label = "80%" }]
+          thresholds = [{ value = 0.8, label = "80%" }]
         },
       ]
     },
@@ -200,6 +200,8 @@ locals {
               )]
               yAxis = { scale = "LINEAR" }
             },
+            # XyChart 임계선은 value·label·targetAxis 만 허용 (color·direction 을 넣으면 API 400)
+            # → color·direction 은 Scorecard 전용. 임계선 색은 콘솔이 자동으로 정함
             length(c.thresholds) == 0 ? {} : {
               thresholds = [for t in c.thresholds : merge(t, { targetAxis = "Y1" })]
             },
