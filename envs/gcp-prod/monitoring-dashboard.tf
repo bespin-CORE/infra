@@ -64,8 +64,9 @@ locals {
         {
           title = "Cloud SQL DMS 복제 지연 (초, 임계선 60s = 알림 기준)"
           datasets = [{
-            filter = "metric.type=\"cloudsql.googleapis.com/database/mysql/replication/seconds_behind_master\" AND ${local.dash_sql_filter}"
-            align  = "ALIGN_MAX", reduce = "REDUCE_MAX", group_by = [], plot = "LINE", legend = "seconds_behind_master"
+            # 복제 지연 = replica_lag (modules/gcp/db/monitoring.tf 알림과 같은 지표)
+            filter = "metric.type=\"cloudsql.googleapis.com/database/replication/replica_lag\" AND ${local.dash_sql_filter}"
+            align  = "ALIGN_MAX", reduce = "REDUCE_MAX", group_by = [], plot = "LINE", legend = "replica_lag"
           }]
           thresholds = [{ value = 60, label = "복제 지연 60s" }]
         },

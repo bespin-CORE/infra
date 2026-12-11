@@ -66,7 +66,7 @@ VetCore GCP DR 운영 대시보드 1개. Phase 1·2 모두 항상 생성되며 �
 
 | 섹션 | 차트 (지표) |
 |---|---|
-| 1. DR 핵심 상태 — HA VPN & DB 복제 | 터널 연결 수 `vpn.googleapis.com/tunnel_established` (임계선 1·터널 수), 송수신 `network/received_bytes_count`·`sent_bytes_count`, DMS 복제 지연 `cloudsql.googleapis.com/database/mysql/replication/seconds_behind_master` (임계선 60s), 연결 수 `database/network/connections` |
+| 1. DR 핵심 상태 — HA VPN & DB 복제 | 터널 연결 수 `vpn.googleapis.com/tunnel_established` (임계선 1·터널 수), 송수신 `network/received_bytes_count`·`sent_bytes_count`, DMS 복제 지연 `cloudsql.googleapis.com/database/replication/replica_lag` (임계선 60s), 연결 수 `database/network/connections` |
 | 2. Cloud SQL Standby 리소스 | `database/cpu/utilization`·`memory/utilization`·`disk/utilization` (임계선 80%) |
 | 3. GKE 클러스터 · 앱 워크로드 (vetcore-prod) | `kubernetes.io/container/cpu/core_usage_time`·`container/memory/used_bytes` (namespace `vetcore-prod`), `node/cpu/allocatable_utilization`·`node/memory/allocatable_utilization` (non-evictable) |
 | 4. GCP External HTTPS LB 트래픽 · 오류율 | `loadbalancing.googleapis.com/https/request_count` (`response_code_class` 별), `https/backend_latencies` P95 |
