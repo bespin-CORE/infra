@@ -26,6 +26,10 @@ locals {
   # HA VPN 은 배포 리전 게이트웨이만 (터널 지표 리소스 = vpn_gateway)
   dash_vpn_filter = "resource.type=\"vpn_gateway\" AND resource.label.region=\"${var.gcp_region}\""
 
+  # 이중화 저하 임계선 = 설정된 터널 수 (2 또는 4). modules/gcp/vpn/monitoring.tf Warning 정책과 같은 기준
+  # - 터널 미생성(vpn_aws_tunnels = [])이면 HA VPN 최소 구성인 2 로 표시
+  dash_vpn_expected_tunnels = length(var.vpn_aws_tunnels) > 0 ? length(var.vpn_aws_tunnels) : 2
+
   # 차트 1개 = dataSet 목록. 공통 형태를 함수 대신 객체로 만들어 아래 sections 에서 재사용
   # - ts(): timeSeriesFilter 1개 (aligner·reducer·groupBy 지정)
   dashboard_sections = [
@@ -33,14 +37,14 @@ locals {
       title = "## 1. DR 핵심 상태 — HA VPN & DB 복제\nAWS ↔ GCP 경로(HA VPN)와 RDS → Cloud SQL DMS 복제가 살아 있는지 먼저 확인합니다."
       charts = [
         {
-          title = "HA VPN 터널 연결 수 (빨강 < 1 전체 끊김, 노랑 < 2 이중화 저하)"
+          title = "HA VPN 터널 연결 수 (빨강 < 1 전체 끊김, 노랑 < ${local.dash_vpn_expected_tunnels} 이중화 저하)"
           datasets = [{
             filter = "metric.type=\"vpn.googleapis.com/tunnel_established\" AND ${local.dash_vpn_filter}"
             align  = "ALIGN_MEAN", reduce = "REDUCE_SUM", group_by = [], plot = "LINE", legend = "연결된 터널 수"
           }]
           thresholds = [
             { value = 1, color = "RED", direction = "BELOW", label = "전체 끊김 (< 1)" },
-            { value = 2, color = "YELLOW", direction = "BELOW", label = "이중화 저하 (< 2)" },
+            { value = local.dash_vpn_expected_tunnels, color = "YELLOW", direction = "BELOW", label = "이중화 저하 (< ${local.dash_vpn_expected_tunnels})" },
           ]
         },
         {
@@ -66,9 +70,10 @@ locals {
           thresholds = [{ value = 60, color = "RED", direction = "ABOVE", label = "복제 지연 60s" }]
         },
         {
+          # mysql/connections 는 공개 지표가 아님 → MySQL 현재 연결 수 gauge 는 database/network/connections
           title = "Cloud SQL 연결 수"
           datasets = [{
-            filter = "metric.type=\"cloudsql.googleapis.com/database/mysql/connections\" AND ${local.dash_sql_filter}"
+            filter = "metric.type=\"cloudsql.googleapis.com/database/network/connections\" AND ${local.dash_sql_filter}"
             align  = "ALIGN_MEAN", reduce = "REDUCE_SUM", group_by = [], plot = "LINE", legend = "연결 수"
           }]
           thresholds = []
@@ -110,15 +115,17 @@ locals {
           thresholds = []
         },
         {
-          title = "GKE 노드 CPU / 메모리 Allocatable 사용률 (노드 평균)"
+          # 메모리 지표는 memory_type(evictable·non-evictable) 별 시계열 → 둘을 평균하면 실제보다 낮게 보임
+          # → 회수 불가 메모리(non-evictable)만 골라 노드 압박을 그대로 표시
+          title = "GKE 노드 CPU / 메모리(non-evictable) Allocatable 사용률 (노드 평균)"
           datasets = [
             {
               filter = "metric.type=\"kubernetes.io/node/cpu/allocatable_utilization\" AND resource.type=\"k8s_node\"${local.dash_gke_cluster_filter}"
               align  = "ALIGN_MEAN", reduce = "REDUCE_MEAN", group_by = [], plot = "LINE", legend = "CPU allocatable 사용률"
             },
             {
-              filter = "metric.type=\"kubernetes.io/node/memory/allocatable_utilization\" AND resource.type=\"k8s_node\"${local.dash_gke_cluster_filter}"
-              align  = "ALIGN_MEAN", reduce = "REDUCE_MEAN", group_by = [], plot = "LINE", legend = "메모리 allocatable 사용률"
+              filter = "metric.type=\"kubernetes.io/node/memory/allocatable_utilization\" AND resource.type=\"k8s_node\" AND metric.label.memory_type=\"non-evictable\"${local.dash_gke_cluster_filter}"
+              align  = "ALIGN_MEAN", reduce = "REDUCE_MEAN", group_by = [], plot = "LINE", legend = "메모리(non-evictable) allocatable 사용률"
             },
           ]
           thresholds = [{ value = 0.8, color = "YELLOW", direction = "ABOVE", label = "80%" }]

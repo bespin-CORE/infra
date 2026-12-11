@@ -46,12 +46,37 @@ run "dashboard_phase1" {
     error_message = "겹치는 타일이 있습니다."
   }
   assert {
+    condition     = strcontains(google_monitoring_dashboard.vetcore_dr.dashboard_json, "database/network/connections") && strcontains(google_monitoring_dashboard.vetcore_dr.dashboard_json, "non-evictable")
+    error_message = "Cloud SQL 연결 수는 database/network/connections, 노드 메모리는 non-evictable 만 써야 합니다."
+  }
+  assert {
     condition     = !strcontains(google_monitoring_dashboard.vetcore_dr.dashboard_json, "cluster_name")
     error_message = "Phase 1 에는 GKE 클러스터 필터가 없어야 합니다."
   }
   assert {
     condition     = strcontains(google_monitoring_dashboard.vetcore_dr.dashboard_json, "example-project:${module.db.instance_name}")
     error_message = "Cloud SQL 필터는 var.gcp_project_id 와 module.db.instance_name 으로 만들어야 합니다."
+  }
+}
+
+# VPN 4터널 구성이면 이중화 저하 임계선이 4 (VPN Warning 알림 정책과 같은 기준)
+run "dashboard_vpn_threshold_four_tunnels" {
+  command = plan
+  variables {
+    vpn_aws_tunnels = [
+      { outside_ip = "198.51.100.1", vgw_inside_ip = "169.254.10.1", cgw_inside_ip = "169.254.10.2" },
+      { outside_ip = "198.51.100.2", vgw_inside_ip = "169.254.11.1", cgw_inside_ip = "169.254.11.2" },
+      { outside_ip = "198.51.100.3", vgw_inside_ip = "169.254.12.1", cgw_inside_ip = "169.254.12.2" },
+      { outside_ip = "198.51.100.4", vgw_inside_ip = "169.254.13.1", cgw_inside_ip = "169.254.13.2" },
+    ]
+    vpn_shared_secrets = ["example-psk-0000", "example-psk-1111", "example-psk-2222", "example-psk-3333"]
+  }
+
+  assert {
+    condition = contains([
+      for th in jsondecode(google_monitoring_dashboard.vetcore_dr.dashboard_json).mosaicLayout.tiles[1].widget.xyChart.thresholds : th.value
+    ], 4)
+    error_message = "4터널 구성이면 VPN 이중화 저하 임계선은 4 여야 합니다."
   }
 }
 
