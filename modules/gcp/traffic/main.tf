@@ -202,6 +202,25 @@ resource "google_compute_url_map" "https" {
     }
   }
 
+  # 앱이 5xx(과부하·장애)를 내면 그 요청만 공지 페이지로 바꿔 보여 줌 (응답 코드는 503)
+  # - URL map 단위 정책 → path_matcher(dr-app)는 따로 정하지 않았으므로 dr.<domain> 에도 그대로 적용
+  # - 백엔드 서비스가 붙어 있을 때만 의미 있음 (공지 버킷만 있는 Phase 1 은 생략) → enable_app_backend 일 때만
+  # - 4xx·429 는 바꾸지 않음 (앱이 이미 안내 화면을 줌). 세션 쿠키·파드 세션도 건드리지 않음
+  # - 응답 코드가 503 으로 같아 Uptime Check·/dr-health 판정(200/5xx)은 그대로. 원래 코드(500 등)는 LB 로그에서 확인
+  # - 전역 외부 애플리케이션 LB(EXTERNAL_MANAGED) 전용 기능
+  dynamic "default_custom_error_response_policy" {
+    for_each = var.enable_app_backend ? [1] : []
+    content {
+      error_service = google_compute_backend_bucket.notice.id
+
+      error_response_rule {
+        match_response_codes   = ["5xx"]
+        path                   = "/${google_storage_bucket_object.notice_index.name}"
+        override_response_code = 503
+      }
+    }
+  }
+
   lifecycle {
     precondition {
       condition     = !var.serve_app || var.enable_app_backend

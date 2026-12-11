@@ -5,6 +5,7 @@
   - **Phase 1 (`enable_app_backend = false`)**: 전역 고정 IP, 정적 공지 버킷·Backend Bucket, Certificate Manager DNS 인증·SSL 인증서, HTTP→HTTPS 리다이렉트 + HTTPS LB(기본 경로 = 공지 페이지)
   - **Phase 2 (`enable_app_backend = true`, GKE `vetcore-web` NEG 생성 후)**: 헬스체크(`/healthz`) + WEB NEG 백엔드 서비스(`GENERATED_COOKIE` 1800초) 생성. `dr.<domain>` 만 GKE WEB 백엔드로 보내는 host_rule 추가 (apex·www 는 공지 페이지 유지 → DR 런북 전환 전 스모크 테스트용)
   - **DR 전환 시 (`serve_app = true`)**: HTTPS LB 기본 경로를 공지 버킷 → GKE WEB NEG 백엔드 서비스로 전환
+  - **앱 5xx → 공지 페이지 (Phase 2)**: URL map 의 `default_custom_error_response_policy` 로 백엔드가 5xx 를 내면 그 요청만 공지 페이지(응답 코드 503)를 보여 줌. apex·www·`dr.<domain>` 모두 적용. 4xx·429 는 그대로. 원래 응답 코드는 LB 로그에서 확인
 
 ## ① 파트(Route 53)와 값 전달
 
