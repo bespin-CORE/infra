@@ -35,6 +35,7 @@
 | `common_variables.tf` | 모든 루트·모듈 공통 변수 11개 (해시 동일 유지, `bootstrap/gcp` 와 바이트 동일) |
 | `variables.tf` | 이 루트 전용 입력 (공통 3개 + 모듈별 입력) |
 | `main.tf` | naming 모듈 + 서비스 모듈(`registry`·`vpc`·`vpn`·`iam`·`gke`·`db`·`traffic`) 호출 |
+| `monitoring-dashboard.tf` | VetCore GCP DR Cloud Monitoring 대시보드(`google_monitoring_dashboard.vetcore_dr`) |
 | `outputs.tf` | 이름 접두사, 공통 라벨, Phase 값, 모듈 출력(`<모듈>_<출력>`) |
 | `terraform.tfvars.example` | 2단 tfvars 값 예시 (실제 `terraform.tfvars` 커밋 금지) |
 
@@ -60,6 +61,23 @@
 - `monitoring.googleapis.com` API 는 `bootstrap/gcp` 가 이미 켜 둡니다 (여기서 다시 켜지 않음).
 - 정책별 조건은 각 모듈 README (`modules/gcp/{vpn,db,traffic}`) 참고.
 
+### `monitoring-dashboard.tf`
+VetCore GCP DR 운영 대시보드 1개. Phase 1·2 모두 항상 생성되며 새 필수 tfvars 가 없습니다.
+
+| 섹션 | 차트 (지표) |
+|---|---|
+| 1. DR 핵심 상태 — HA VPN & DB 복제 | 터널 연결 수 `vpn.googleapis.com/tunnel_established` (임계선 1·터널 수), 송수신 `network/received_bytes_count`·`sent_bytes_count`, DMS 복제 지연 `cloudsql.googleapis.com/database/replication/replica_lag` (임계선 60s), 연결 수 `database/network/connections` |
+| 2. Cloud SQL Standby 리소스 | `database/cpu/utilization`·`memory/utilization`·`disk/utilization` (임계선 80%) |
+| 3. GKE 클러스터 · 앱 워크로드 (vetcore-prod) | `kubernetes.io/container/cpu/core_usage_time`·`container/memory/used_bytes` (namespace `vetcore-prod`), `node/cpu/allocatable_utilization`·`node/memory/allocatable_utilization` (non-evictable) |
+| 4. GCP External HTTPS LB 트래픽 · 오류율 | `loadbalancing.googleapis.com/https/request_count` (`response_code_class` 별), `https/backend_latencies` P95 |
+
+- 필터 값은 `var.gcp_project_id`·`var.gcp_region`·`module.db.instance_name`·`module.gke[*].cluster_name` 에서만 가져옵니다 (하드코딩 없음).
+- Phase 1 은 GKE 가 없어 GKE 차트에 클러스터 조건이 빠지고 "No data" 로 보입니다. Phase 2 는 클러스터 이름 필터가 자동으로 붙습니다.
+- DMS 꺼짐·터널 없음·Pilot Light 대기(파드 0개·LB 트래픽 없음) 상태에서도 차트는 빈 상태로 정상 표시됩니다.
+- 타일 좌표는 `local.dashboard_sections` 순서로 자동 계산(헤더 폭 12 + 차트 폭 6 × 2열) → 차트를 추가할 때 좌표를 직접 적지 않습니다.
+- 임계선은 시각 참고용입니다. 실제 알림은 `modules/gcp/{vpn,db,traffic}/monitoring.tf`.
+- 콘솔에서 직접 고친 내용은 다음 apply 때 되돌아가므로 이 파일에 반영하세요.
+
 ### `main.tf`
 - **`module "naming"`**: `cloud`·`dr_role` 은 조건식으로 항상 `gcp`·`standby`. 조건식을 쓰는 이유는 `common_variables.tf` 에 `tflint-ignore` 를 달 수 없어서, 변수를 참조해 `terraform_unused_declarations` 경고를 피하기 위함입니다 (`bootstrap/gcp` 와 같은 패턴).
 - **`default_labels` 범위**: `module.naming.default_labels` 에는 `project`·`env`·`cloud`·`dr_role`·`team`·`owner`·`cost_center`·`managed_by`·`part` 9개가 들어갑니다. `part` 는 루트 기본값(`network`)이고, **`tier`·`lifecycle` 은 들어가지 않습니다.**
@@ -74,6 +92,8 @@
 | `registry_repository_id` | Artifact Registry 레포지토리 ID |
 | `registry_repository_url` | 이미지 경로 접두사 → `bespin-CORE/app` CI 이미지 이름 |
 | `registry_ci_push_sa_email` | `bespin-CORE/app` CI 가 WIF 로 가장할 SA |
+| `monitoring_dashboard_id` | DR 대시보드 리소스 ID |
+| `monitoring_dashboard_console_url` | DR 대시보드 콘솔 바로가기 (프로젝트 ID 포함 → PR·이슈에 붙이지 않음) |
 
 > 모듈을 붙이면 출력은 `<모듈>_<출력>` 형식(예: `registry_repository_url`)으로 추가합니다.
 
@@ -115,7 +135,7 @@ make plan-gcp PHASE=2
 
 ### 단위 테스트 (mock provider, GCP 호출·자격 증명 없음)
 ```bash
-terraform -chdir=envs/gcp-prod init -backend=false && terraform -chdir=envs/gcp-prod test      # tests/gcp_alerting.tftest.hcl (VPN·DB 알림)
+terraform -chdir=envs/gcp-prod init -backend=false && terraform -chdir=envs/gcp-prod test      # tests/gcp_alerting.tftest.hcl (VPN·DB 알림), tests/monitoring_dashboard.tftest.hcl (대시보드 Phase 1·2·타일 좌표)
 terraform -chdir=modules/gcp/traffic init -backend=false && terraform -chdir=modules/gcp/traffic test  # tests/uptime_alerting.tftest.hcl
 ```
 

@@ -203,3 +203,19 @@ output "traffic_armor_mode" {
   description = "Cloud Armor 동작 모드 (preview / enforce)"
   value       = module.traffic.armor_mode
 }
+
+# -----------------------------------------------------------------------------
+# monitoring-dashboard.tf — VetCore GCP DR 대시보드 (민감 정보 없음, 프로젝트 ID 는 URL 에 포함되므로 PR·이슈에 붙이지 않음)
+# -----------------------------------------------------------------------------
+
+# 대시보드 리소스 ID (projects/<번호>/dashboards/<ID>)
+output "monitoring_dashboard_id" {
+  description = "VetCore GCP DR Cloud Monitoring 대시보드 ID"
+  value       = google_monitoring_dashboard.vetcore_dr.id
+}
+
+# 콘솔 바로가기 — ID 마지막 부분(대시보드 ID)과 프로젝트 ID 로 조합
+output "monitoring_dashboard_console_url" {
+  description = "VetCore GCP DR 대시보드 콘솔 URL"
+  value       = "https://console.cloud.google.com/monitoring/dashboards/builder/${element(split("/", google_monitoring_dashboard.vetcore_dr.id), length(split("/", google_monitoring_dashboard.vetcore_dr.id)) - 1)}?project=${var.gcp_project_id}"
+}
