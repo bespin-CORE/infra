@@ -1,0 +1,82 @@
+# VetCore GCP DR 대시보드 — Phase 1·2 모두 plan 되는지, dashboard_json 구조(12열 격자·겹침 없음) 확인
+# 실제 GCP 호출 없이 mock provider 로 plan 만 확인. 프로젝트 ID 는 가짜 값
+mock_provider "google" {}
+
+variables {
+  gcp_project_id = "example-project"
+  wif_pool_name  = "projects/000000000000/locations/global/workloadIdentityPools/example-pool"
+}
+
+# Phase 1: GKE 없음 → 대시보드는 생성되고 GKE 필터에 클러스터 조건이 없어야 함
+run "dashboard_phase1" {
+  command = plan
+  variables {
+    enable_cluster_resources = false
+  }
+
+  assert {
+    condition     = jsondecode(google_monitoring_dashboard.vetcore_dr.dashboard_json).displayName == "VetCore GCP DR (${module.naming.prefix})"
+    error_message = "대시보드 displayName 이 다릅니다."
+  }
+  assert {
+    condition     = jsondecode(google_monitoring_dashboard.vetcore_dr.dashboard_json).mosaicLayout.columns == 12
+    error_message = "mosaicLayout.columns 는 12 여야 합니다."
+  }
+  # 타일 수 = 섹션 헤더 4 + 차트 12
+  assert {
+    condition     = length(jsondecode(google_monitoring_dashboard.vetcore_dr.dashboard_json).mosaicLayout.tiles) == 16
+    error_message = "타일 수(헤더 4 + 차트 12)가 다릅니다."
+  }
+  # 모든 타일이 12열 안에 있고 좌표·크기가 양수
+  assert {
+    condition = alltrue([
+      for t in jsondecode(google_monitoring_dashboard.vetcore_dr.dashboard_json).mosaicLayout.tiles :
+      t.xPos >= 0 && t.yPos >= 0 && t.width > 0 && t.height > 0 && t.xPos + t.width <= 12
+    ])
+    error_message = "타일이 12열 격자를 벗어납니다 (xPos + width <= 12)."
+  }
+  # 어떤 두 타일도 겹치지 않음 (사각형 교차 검사)
+  assert {
+    condition = alltrue(flatten([
+      for i, a in jsondecode(google_monitoring_dashboard.vetcore_dr.dashboard_json).mosaicLayout.tiles : [
+        for j, b in jsondecode(google_monitoring_dashboard.vetcore_dr.dashboard_json).mosaicLayout.tiles :
+        i >= j || a.xPos + a.width <= b.xPos || b.xPos + b.width <= a.xPos || a.yPos + a.height <= b.yPos || b.yPos + b.height <= a.yPos
+      ]
+    ]))
+    error_message = "겹치는 타일이 있습니다."
+  }
+  assert {
+    condition     = !strcontains(google_monitoring_dashboard.vetcore_dr.dashboard_json, "cluster_name")
+    error_message = "Phase 1 에는 GKE 클러스터 필터가 없어야 합니다."
+  }
+  assert {
+    condition     = strcontains(google_monitoring_dashboard.vetcore_dr.dashboard_json, "example-project:${module.db.instance_name}")
+    error_message = "Cloud SQL 필터는 var.gcp_project_id 와 module.db.instance_name 으로 만들어야 합니다."
+  }
+}
+
+# Phase 2: GKE 있음 → 클러스터 이름 필터가 붙어야 함
+# - gke·traffic 모듈은 mock 으로 plan 하기 어려움(master_auth 빈 목록·NEG 조회) → 모듈 출력만 가짜 값으로 대체
+run "dashboard_phase2" {
+  command = plan
+  variables {
+    enable_cluster_resources = true
+  }
+
+  override_module {
+    target = module.gke
+    outputs = {
+      cluster_name           = "example-gke"
+      workload_identity_pool = "example-project.svc.id.goog"
+    }
+  }
+  override_module {
+    target  = module.traffic
+    outputs = {}
+  }
+
+  assert {
+    condition     = strcontains(google_monitoring_dashboard.vetcore_dr.dashboard_json, "resource.label.cluster_name=\\\"example-gke\\\"")
+    error_message = "Phase 2 에는 GKE 클러스터 이름 필터가 있어야 합니다."
+  }
+}
