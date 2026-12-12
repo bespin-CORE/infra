@@ -339,6 +339,14 @@ module "edge" {
   # CloudFront WAF (us-east-1). 처음엔 count 모드로 로그만 쌓고, 오탐 확인 후 block 전환
   enable_waf = var.edge_enable_waf
   waf_mode   = var.edge_waf_mode
+  # 요청 수 제한: 관리형 규칙과 따로 count·block 전환. 한도는 부하 테스트로 확정 (기본값은 k6 가 넘는 임시 값)
+  waf_rate_limit_mode             = var.edge_waf_rate_limit_mode
+  waf_rate_limit_window_sec       = var.edge_waf_rate_limit_window_sec
+  waf_rate_limit_per_ip           = var.edge_waf_rate_limit_per_ip
+  waf_rate_limit_total            = var.edge_waf_rate_limit_total
+  waf_login_rate_limit            = var.edge_waf_login_rate_limit
+  waf_login_rate_limit_window_sec = var.edge_waf_login_rate_limit_window_sec
+  waf_exempt_cidrs                = var.edge_waf_exempt_cidrs # k6 출발지 예외 (값은 커밋 금지)
   # 로그 on/off 는 plan 때 정해지는 traffic 버킷 스위치로 결정 (버킷 ARN 은 대상 값으로만 사용)
   waf_logging_enabled = var.traffic_enable_waf_bucket
   waf_log_bucket_arn  = module.traffic.waf_logs_bucket_arn

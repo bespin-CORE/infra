@@ -26,6 +26,21 @@ resource "aws_s3_object" "notice_index" {
   cache_control = "no-cache"
 }
 
+# 429 대기 페이지 (5xx 공지와 같은 디자인). WAF 응답 본문은 최대 4KB 라 이 파일을 직접 넣지 못함
+#   → WAF 는 작은 응답(notice/busy-waf.html)만 주고, 그 안의 스크립트가 이 파일을 불러와 같은 주소에서 화면을 바꿈
+# tflint-ignore: aws_resource_missing_tags
+resource "aws_s3_object" "notice_busy" {
+  count    = local.has_notice ? 1 : 0
+  provider = aws.us_east_1
+
+  bucket        = var.notice_bucket_name
+  key           = local.notice_busy_key
+  source        = "${path.module}/notice/busy.html"
+  etag          = filemd5("${path.module}/notice/busy.html")
+  content_type  = "text/html; charset=utf-8"
+  cache_control = "no-cache"
+}
+
 resource "aws_cloudfront_origin_access_control" "notice" {
   count = local.has_notice ? 1 : 0
 

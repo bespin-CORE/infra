@@ -66,6 +66,7 @@ locals {
   has_notice           = var.notice_bucket_name != null
   notice_bucket_domain = local.has_notice ? "${var.notice_bucket_name}.s3.us-east-1.amazonaws.com" : null
   notice_object_key    = "notice/index.html"
+  notice_busy_key      = "notice/busy.html" # 429 대기 페이지 (WAF 요청 수 제한 차단 때 불러옴)
   # 5xx 코드 → 공지 페이지 캐시 시간(초). 순간 오류(500·502·503)는 1초 → 뒤쪽이 회복되면 바로 정상 응답.
   # 타임아웃(504)은 10초 → 진짜 장애 때 요청마다 오리진 대기(읽기 최대 30초)를 되풀이하지 않음 (결정 Q46)
   notice_error_ttl = { "500" = 1, "502" = 1, "503" = 1, "504" = 10 }

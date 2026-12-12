@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>접속 대기 중 · VetCore</title>
+</head>
+<body>
+<p id="m">접속자가 많아 잠시 대기 중입니다. 약 1분 뒤 다시 시도해 주세요.</p>
+<script>
+fetch("/notice/busy.html", { cache: "no-store" })
+  .then(function (r) { if (!r.ok) throw r.status; return r.text(); })
+  .then(function (h) { document.open(); document.write(h); document.close(); })
+  .catch(function () {});
+</script>
+</body>
+</html>

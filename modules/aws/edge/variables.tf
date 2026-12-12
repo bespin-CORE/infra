@@ -141,6 +141,67 @@ variable "waf_mode" {
   }
 }
 
+variable "waf_rate_limit_mode" {
+  description = "요청 수 제한 규칙 동작. count: 집계·로그만, block: 429 대기 페이지로 차단. 관리형 규칙(waf_mode)과 따로 바꿈 (부하 테스트 뒤 block 동작만 짧게 확인할 수 있게)"
+  type        = string
+  default     = "count"
+
+  validation {
+    condition     = contains(["count", "block"], var.waf_rate_limit_mode)
+    error_message = "waf_rate_limit_mode 는 count 또는 block 입니다."
+  }
+
+  validation {
+    condition     = var.waf_rate_limit_mode == "count" || var.waf_logging_enabled
+    error_message = "waf_rate_limit_mode = block 은 waf_logging_enabled = true 일 때만 사용할 수 있습니다."
+  }
+}
+
+variable "waf_rate_limit_window_sec" {
+  description = "요청 수를 세는 구간(초). 60·120·300·600 중 하나"
+  type        = number
+  default     = 60
+
+  validation {
+    condition     = contains([60, 120, 300, 600], var.waf_rate_limit_window_sec)
+    error_message = "waf_rate_limit_window_sec 는 60, 120, 300, 600 중 하나입니다."
+  }
+}
+
+variable "waf_rate_limit_per_ip" {
+  description = "IP 하나가 구간 안에 보낼 수 있는 요청 수 (최소 10). 기본 300(60초): 페이지 한 번에 요청이 4~5건이라 활발한 사용자 1명이 1분에 약 100건, 한 IP 뒤 여러 명(병원 등)까지 3배 여유"
+  type        = number
+  default     = 300
+
+  validation {
+    condition     = var.waf_rate_limit_per_ip >= 10
+    error_message = "waf_rate_limit_per_ip 는 10 이상입니다."
+  }
+}
+
+variable "waf_rate_limit_total" {
+  description = "전체(모든 IP 합계) 구간 안 요청 수 한도 (최소 10). 기본 72000(60초) = 1,200 RPS: k6 18차(12/12)에서 ramp·spike·45분 유지를 모두 통과한 운영 목표. 한계는 약 1,300 RPS(넘으면 확장이 부하를 못 따라감)라 그 바로 아래. 이보다 많으면 429 대기 페이지"
+  type        = number
+  default     = 72000
+
+  validation {
+    condition     = var.waf_rate_limit_total >= 10
+    error_message = "waf_rate_limit_total 는 10 이상입니다."
+  }
+}
+
+variable "waf_exempt_cidrs" {
+  description = "WAF 규칙을 모두 건너뛰는 출발지 IPv4 CIDR (부하 테스트 k6 출발지). 비우면 IP 세트·예외 규칙 없음. 공개 레포라 값은 -var·tfvars 로만 넘김"
+  type        = list(string)
+  default     = []
+  sensitive   = true
+
+  validation {
+    condition     = alltrue([for c in var.waf_exempt_cidrs : can(cidrnetmask(c))])
+    error_message = "waf_exempt_cidrs 는 IPv4 CIDR(예: x.x.x.x/32) 목록입니다."
+  }
+}
+
 variable "waf_logging_enabled" {
   description = "WAF 로그(S3) 설정 여부. true 면 waf_log_bucket_arn 필수. count 결정용이라 plan 때 정해지는 값만 넣음"
   type        = bool
@@ -151,4 +212,26 @@ variable "waf_log_bucket_arn" {
   description = "module.traffic.waf_logs_bucket_arn (us-east-1, aws-waf-logs-*). waf_logging_enabled = true 일 때 사용"
   type        = string
   default     = null
+}
+
+variable "waf_login_rate_limit" {
+  description = "POST /login 을 IP 하나가 구간 안에 보낼 수 있는 횟수 (최소 10). 기본 20(5분): 정상 사용자는 5분에 20번 로그인하지 않음. 비밀번호 대입 방어. waf_rate_limit_mode 와 같은 모드로 count·block"
+  type        = number
+  default     = 20
+
+  validation {
+    condition     = var.waf_login_rate_limit >= 10
+    error_message = "waf_login_rate_limit 는 10 이상입니다."
+  }
+}
+
+variable "waf_login_rate_limit_window_sec" {
+  description = "로그인 시도 수를 세는 구간(초). 60·120·300·600 중 하나"
+  type        = number
+  default     = 300
+
+  validation {
+    condition     = contains([60, 120, 300, 600], var.waf_login_rate_limit_window_sec)
+    error_message = "waf_login_rate_limit_window_sec 는 60, 120, 300, 600 중 하나입니다."
+  }
 }
