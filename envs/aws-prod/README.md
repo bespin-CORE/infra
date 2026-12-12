@@ -14,6 +14,7 @@ AWS 주 사이트(`dr_role = primary`) 인프라를 관리하는 Terraform 루�
 | `.terraform.lock.hcl` | provider 버전·해시 고정 (로컬·CI 동일 버전 보장) |
 | `main.tf` | `module "naming"`, `module "vpc"`, `module "iam"`, `module "traffic"`, `module "db"`, `module "cache"`, `module "edge"` 호출. `module "eks"`·`module "pod_identity"`는 `enable_cluster_resources = true`(Phase 2)일 때만 생성 (`count`). edge 의 CloudFront 는 `edge_create_cloudfront = true`(ALB 생성 후)일 때만 생성 |
 | `aws-health-alerts.tf` | Tier 0 AWS Health EventBridge 규칙 3개(서울·us-east-1·시연용)와 Critical SNS 주제 정책. 아래 "알림 연결" 참고 |
+| `athena-ops.tf` | Amazon Athena 운영 로그 분석 체계(결과 전용 S3 버킷 14일 만료 · 1GB 스캔 상한 Workgroup · Glue DB 및 ALB/WAF/CloudTrail Partition Projection 테이블 3종 · 운영 런북 Named Queries 6종) |
 | `victoria-metrics-alarm.tf` | VictoriaMetrics probe 알람 (us-east-1). 노드가 꺼져 있으면(`eks_ng_system_enabled = false`) 알림을 보내지 않음 |
 | `terraform.tfvars.example` | 알림 SNS·알람 헬스체크 값 예시 (플레이스홀더만) |
 | `guards.tf` | 실수 방지 가드 2개 (`phase_down_guard`, `nat_off_guard`). 아래 "가드" 참고 |

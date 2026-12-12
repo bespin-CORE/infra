@@ -519,3 +519,24 @@ variable "alerts_us_east_1_critical_sns_topic_arn" {
     error_message = "alerts_us_east_1_critical_sns_topic_arn 은 us-east-1 의 표준 SNS 주제 ARN 이어야 합니다."
   }
 }
+
+# -----------------------------------------------------------------------------
+# Amazon Athena 운영 로그 분석 (athena-ops.tf)
+# - 둘 다 안전한 기본값이 있어 버킷 tfvars 를 수정하지 않아도 plan/apply 통과
+# -----------------------------------------------------------------------------
+variable "athena_bytes_scanned_cutoff_bytes" {
+  description = "Athena 운영 Workgroup 쿼리당 최대 스캔 상한(바이트). 기본 1GB(1073741824)로 SELECT * 실수 과금 방지"
+  type        = number
+  default     = 1073741824
+
+  validation {
+    condition     = var.athena_bytes_scanned_cutoff_bytes >= 10485760
+    error_message = "athena_bytes_scanned_cutoff_bytes 는 AWS Athena 최소 허용치인 10MB(10485760) 이상이어야 합니다."
+  }
+}
+
+variable "athena_results_force_destroy" {
+  description = "Athena 쿼리 결과 전용 S3 버킷 및 Workgroup 강제 삭제 허용 여부 (운영 기본 false, PoC 정리 시에만 true)"
+  type        = bool
+  default     = false
+}
