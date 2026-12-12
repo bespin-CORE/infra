@@ -278,6 +278,55 @@ variable "traffic_armor_mode" {
   default     = "preview"
 }
 
+variable "traffic_armor_rate_limit_mode" {
+  description = "Cloud Armor 요청 수 제한 동작. preview: 로그만, enforce: 429 대기 페이지로 차단 (WAF 규칙 traffic_armor_mode 와 따로)"
+  type        = string
+  default     = "preview"
+}
+
+variable "traffic_armor_rate_limit_interval_sec" {
+  description = "Cloud Armor 요청 수를 세는 구간(초)"
+  type        = number
+  default     = 60
+}
+
+variable "traffic_armor_rate_limit_per_ip" {
+  description = "Cloud Armor IP 하나당 구간 요청 수 한도. 기본 300 (modules/gcp/traffic/variables.tf 설명 참고)"
+  type        = number
+  default     = 300
+}
+
+variable "traffic_armor_login_rate_limit" {
+  description = "Cloud Armor POST /login 을 IP 하나가 구간 안에 보낼 수 있는 횟수. 기본 20 (modules/gcp/traffic/variables.tf 설명 참고)"
+  type        = number
+  default     = 20
+}
+
+variable "traffic_armor_login_rate_limit_interval_sec" {
+  description = "Cloud Armor 로그인 시도 수를 세는 구간(초). 기본 300"
+  type        = number
+  default     = 300
+}
+
+variable "traffic_armor_per_ip_limit_enabled" {
+  description = "Cloud Armor IP 별 요청 수 제한을 만들지. 기본 false (modules/gcp/traffic/variables.tf 설명 참고)"
+  type        = bool
+  default     = false
+}
+
+variable "traffic_armor_exempt_cidrs" {
+  description = "Cloud Armor 예외(모든 규칙 건너뜀) 출발지 IPv4 CIDR = 부하 테스트 k6 출발지. 공개 레포라 커밋하지 않고 -var·tfvars 로만 넘김"
+  type        = list(string)
+  default     = []
+  sensitive   = true
+}
+
+variable "traffic_armor_rate_limit_total" {
+  description = "Cloud Armor 전체(모든 요청 합계) 구간 요청 수 한도. 기본 30000(60초) = 500 RPS, GCP k6 실측(12/11) 기준 (modules/gcp/traffic/variables.tf 설명 참고)"
+  type        = number
+  default     = 30000
+}
+
 variable "traffic_enable_uptime_check" {
   description = "dr.<domain> 앱 Uptime Check 생성 (Phase 2 + WEB 파드 기동 후 true). Pilot Light 대기 중에는 503 이라 false"
   type        = bool

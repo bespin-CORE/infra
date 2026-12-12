@@ -141,6 +141,52 @@ variable "armor_mode" {
   }
 }
 
+variable "armor_rate_limit_mode" {
+  description = "요청 수 제한 규칙 동작. preview: 로그만, enforce: 429 대기 페이지로 차단. WAF 규칙(armor_mode)과 따로 바꿈 (부하 테스트 뒤 차단 동작만 짧게 확인할 수 있게)"
+  type        = string
+  default     = "preview"
+
+  validation {
+    condition     = contains(["preview", "enforce"], var.armor_rate_limit_mode)
+    error_message = "armor_rate_limit_mode 는 preview 또는 enforce 입니다."
+  }
+}
+
+variable "armor_rate_limit_interval_sec" {
+  description = "요청 수를 세는 구간(초). Cloud Armor 허용 값 중 하나 (AWS WAF 와 맞춰 기본 60)"
+  type        = number
+  default     = 60
+
+  validation {
+    condition     = contains([10, 30, 60, 120, 180, 240, 300, 600, 900, 1200, 1800, 2700, 3600], var.armor_rate_limit_interval_sec)
+    error_message = "armor_rate_limit_interval_sec 는 10, 30, 60, 120, 180, 240, 300, 600, 900, 1200, 1800, 2700, 3600 중 하나입니다."
+  }
+}
+
+variable "armor_rate_limit_per_ip" {
+  description = "IP 하나가 구간 안에 보낼 수 있는 요청 수. 기본 300(60초): 페이지 한 번에 요청이 4~5건이라 활발한 사용자 1명이 1분에 약 100건, 한 IP 뒤 여러 명(병원 등)까지 3배 여유 (AWS WAF 와 같은 값)"
+  type        = number
+  default     = 300
+}
+
+variable "armor_exempt_cidrs" {
+  description = "Cloud Armor 규칙을 모두 건너뛰는 출발지 IPv4 CIDR (부하 테스트 k6 출발지). 비우면 예외 규칙 없음. 공개 레포라 값은 -var·tfvars 로만 넘김"
+  type        = list(string)
+  default     = []
+  sensitive   = true
+
+  validation {
+    condition     = length(var.armor_exempt_cidrs) <= 10 && alltrue([for c in var.armor_exempt_cidrs : can(cidrnetmask(c))])
+    error_message = "armor_exempt_cidrs 는 IPv4 CIDR(예: x.x.x.x/32) 10개 이하입니다 (Cloud Armor 규칙 하나의 src_ip_ranges 한도)."
+  }
+}
+
+variable "armor_rate_limit_total" {
+  description = "전체(모든 요청 합계) 구간 안 요청 수 한도. 기본 30000(60초) = 500 RPS: GCP k6 실측(12/11, WEB 2·WAS 2) 조회 500 RPS 에러 0%·p95 18ms, 예약 포함 약 600 RPS 에서 포화. 확장 순서(WAS 먼저 → Ready → WEB)를 지킨 재측정(k6 2차) 뒤 올림"
+  type        = number
+  default     = 30000
+}
+
 # -----------------------------------------------------------------------------
 # Cloud Monitoring Uptime Check·알림 (monitoring.tf)
 # -----------------------------------------------------------------------------
@@ -172,4 +218,32 @@ variable "alert_notification_channels" {
     condition     = alltrue([for c in var.alert_notification_channels : can(regex("^projects/[^/]+/notificationChannels/[0-9]+$", c))])
     error_message = "alert_notification_channels 는 projects/<project>/notificationChannels/<번호> 형식이어야 합니다."
   }
+}
+
+variable "armor_login_rate_limit" {
+  description = "POST /login 을 IP 하나가 구간 안에 보낼 수 있는 횟수. 기본 20(5분): 정상 사용자는 5분에 20번 로그인하지 않음. 비밀번호 대입 방어. armor_rate_limit_mode 와 같은 모드로 preview·enforce"
+  type        = number
+  default     = 20
+
+  validation {
+    condition     = var.armor_login_rate_limit >= 1
+    error_message = "armor_login_rate_limit 는 1 이상입니다."
+  }
+}
+
+variable "armor_login_rate_limit_interval_sec" {
+  description = "로그인 시도 수를 세는 구간(초). Cloud Armor 허용 값 중 하나 (기본 300)"
+  type        = number
+  default     = 300
+
+  validation {
+    condition     = contains([10, 30, 60, 120, 180, 240, 300, 600, 900, 1200, 1800, 2700, 3600], var.armor_login_rate_limit_interval_sec)
+    error_message = "armor_login_rate_limit_interval_sec 는 10, 30, 60, 120, 180, 240, 300, 600, 900, 1200, 1800, 2700, 3600 중 하나입니다."
+  }
+}
+
+variable "armor_per_ip_limit_enabled" {
+  description = "IP 별 요청 수 제한(priority 1610) 을 만들지. 기본 false: Cloud Armor 는 한도 안의 요청을 첫 번째로 맞는 throttle 규칙에서 allow 로 끝내서 전체(ALL, 1600)와 같이 쓸 수 없음. 한 IP 가 자원을 독점하는 게 실제로 보이면 켬 (12/12 결정)"
+  type        = bool
+  default     = false
 }

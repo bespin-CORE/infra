@@ -292,6 +292,15 @@ module "traffic" {
   cloud_armor_policy_self_link = var.traffic_cloud_armor_policy_self_link
   enable_armor                 = var.traffic_enable_armor
   armor_mode                   = var.traffic_armor_mode
+  # 요청 수 제한: WAF 규칙과 따로 preview·enforce. 한도는 부하 테스트로 확정 (기본값은 k6 가 넘는 임시 값)
+  armor_rate_limit_mode               = var.traffic_armor_rate_limit_mode
+  armor_rate_limit_interval_sec       = var.traffic_armor_rate_limit_interval_sec
+  armor_rate_limit_per_ip             = var.traffic_armor_rate_limit_per_ip
+  armor_per_ip_limit_enabled          = var.traffic_armor_per_ip_limit_enabled
+  armor_rate_limit_total              = var.traffic_armor_rate_limit_total
+  armor_login_rate_limit              = var.traffic_armor_login_rate_limit
+  armor_login_rate_limit_interval_sec = var.traffic_armor_login_rate_limit_interval_sec
+  armor_exempt_cidrs                  = var.traffic_armor_exempt_cidrs # k6 출발지 예외 (값은 커밋 금지)
 
   # dr.<domain> 앱 Uptime Check (Pilot Light 대기 중에는 503 이라 기본 false) + 실패 알림
   enable_uptime_check         = var.traffic_enable_uptime_check
