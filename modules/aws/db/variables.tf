@@ -64,9 +64,9 @@ variable "engine_version" {
 }
 
 variable "instance_class" {
-  description = "RDS 인스턴스 클래스 (2026-11-26 db.m6i.large 확정, 부하 테스트로 검증 예정)"
+  description = "RDS 인스턴스 클래스"
   type        = string
-  default     = "db.m6i.large"
+  default     = "db.t3.large"
 }
 
 variable "multi_az" {
