@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta http-equiv="Cache-Control" content="no-cache">
+<title>접속 대기 중 · VetCore</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='12' fill='%2300685f'/%3E%3Cg fill='%23fff'%3E%3Cellipse cx='20' cy='25' rx='6' ry='5'/%3E%3Ccircle cx='13' cy='17' r='2.6'/%3E%3Ccircle cx='27' cy='17' r='2.6'/%3E%3Ccircle cx='17' cy='12' r='2.6'/%3E%3Ccircle cx='23' cy='12' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0}
+body{min-height:100vh;display:flex;flex-direction:column;background:#faf8ff;color:#131b2e;font-family:"Plus Jakarta Sans",Pretendard,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",system-ui,sans-serif;font-size:14px;line-height:20px}
+.wrap{width:100%;max-width:80rem;margin:0 auto;padding:0 1rem}
+header{position:sticky;top:0;z-index:50;background:rgba(250,248,255,.9);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);box-shadow:0 1px 8px rgba(0,0,0,.04)}
+header .wrap{display:flex;align-items:center;gap:.75rem;padding-top:.75rem;padding-bottom:.75rem}
+.logo{width:2.5rem;height:2.5rem;border-radius:.75rem;background:#00685f;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.brand{display:flex;flex-direction:column}
+.brand b{font-size:18px;line-height:1;font-weight:600;color:#00685f}
+.brand small{font-size:11px;line-height:16px;letter-spacing:.04em;font-weight:700;color:#6d7a77}
+main{flex:1;padding:2rem 0}
+.card{max-width:42rem;margin:0 auto;background:#fff;border-radius:.75rem;padding:1.5rem;box-shadow:0 1px 2px 0 rgba(0,0,0,.05);position:relative;overflow:hidden}
+.card::before{content:"";position:absolute;right:-5rem;top:-8rem;width:16rem;height:16rem;border-radius:9999px;background:rgba(113,248,228,.25);filter:blur(64px);pointer-events:none}
+.badge{display:inline-flex;align-items:center;gap:.375rem;white-space:nowrap;border-radius:9999px;padding:.125rem .625rem;font-size:11px;line-height:16px;letter-spacing:.04em;font-weight:700;background:#6df5e1;color:#006f64}
+.dot{width:.375rem;height:.375rem;border-radius:9999px;background:currentColor;animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.3}}
+@media (prefers-reduced-motion:reduce){.dot{animation:none}}
+h1{margin:1rem 0 .5rem;font-size:24px;line-height:32px;letter-spacing:-.01em;font-weight:600}
+.lead{margin:0 0 1.5rem;font-size:16px;line-height:24px;color:#3d4947}
+.info{display:grid;grid-template-columns:1fr;gap:.75rem;margin-bottom:1.5rem}
+.item{display:flex;gap:.75rem;align-items:flex-start;background:#f2f3ff;border-radius:.5rem;padding:.75rem 1rem}
+.item svg{flex-shrink:0;margin-top:2px}
+.item b{display:block;font-size:13px;line-height:18px;letter-spacing:.01em;font-weight:600}
+.item span{color:#3d4947}
+.alert{border-radius:.5rem;padding:.75rem 1rem;background:#eaedff;color:#131b2e;margin-bottom:1.5rem}
+.actions{display:flex;flex-wrap:wrap;gap:.5rem}
+.btn{display:inline-flex;height:2.5rem;align-items:center;justify-content:center;gap:.5rem;border-radius:.5rem;border:0;padding:0 1rem;font:inherit;font-size:13px;line-height:18px;letter-spacing:.01em;font-weight:600;background:#00685f;color:#fff;cursor:pointer;box-shadow:0 1px 2px 0 rgba(0,0,0,.05);transition:background-color .15s cubic-bezier(.4,0,.2,1)}
+.btn:hover{background:#008378}
+.btn:focus-visible{outline:2px solid #00685f;outline-offset:2px}
+footer{background:#f2f3ff;margin-top:2rem}
+footer .wrap{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.75rem;padding-top:1.5rem;padding-bottom:1.5rem}
+footer b{font-size:18px;line-height:26px;font-weight:600;color:#00685f}
+footer span{color:#3d4947}
+@media (min-width:640px){.card{padding:2rem}.info{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (min-width:768px){.wrap{padding:0 2rem}main{padding:4rem 0}}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <span class="logo" aria-hidden="true">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="#fff"><ellipse cx="12" cy="16" rx="4.6" ry="3.9"/><circle cx="5.6" cy="10" r="2.1"/><circle cx="18.4" cy="10" r="2.1"/><circle cx="9" cy="5.6" r="2.1"/><circle cx="15" cy="5.6" r="2.1"/></svg>
+    </span>
+    <span class="brand"><b>VetCore</b><small>희귀질환 치료 예약 플랫폼</small></span>
+  </div>
+</header>
+<main>
+  <div class="wrap">
+    <section class="card" role="status" aria-live="polite">
+      <span class="badge"><span class="dot" aria-hidden="true"></span>접속 대기 중</span>
+      <h1>접속자가 많아 잠시 대기 중입니다</h1>
+      <p class="lead">짧은 시간에 요청이 많이 들어와 잠시 이용을 제한하고 있습니다. 잠시 기다린 뒤 다시 시도해 주세요. 요청량에 따라 이용 제한이 이어질 수 있습니다.</p>
+      <div class="info">
+        <div class="item"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#00685f" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><div><b>재시도 안내</b><span>잠시 기다린 뒤 다시 시도해 주세요</span></div></div>
+        <div class="item"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#00685f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg><div><b>예약 정보</b><span>이미 완료된 예약은 그대로 유지됩니다</span></div></div>
+      </div>
+      <div class="alert">새로고침을 반복하면 대기 시간이 길어질 수 있습니다. 잠시 기다린 뒤 한 번만 눌러 주세요.</div>
+      <div class="actions">
+        <button class="btn" type="button" onclick="location.reload()">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+          다시 시도
+        </button>
+      </div>
+    </section>
+  </div>
+</main>
+<footer>
+  <div class="wrap">
+    <b>VetCore</b>
+    <span>VetCore 협약 병원 예약 플랫폼 · 교육용 프로젝트이며 실제 의료 서비스가 아닙니다.</span>
+  </div>
+</footer>
+</body>
+</html>

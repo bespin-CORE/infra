@@ -434,6 +434,49 @@ variable "edge_waf_mode" {
   default     = "count"
 }
 
+variable "edge_waf_rate_limit_mode" {
+  description = "WAF 요청 수 제한 동작. count: 집계·로그만, block: 429 대기 페이지로 차단 (관리형 규칙 edge_waf_mode 와 따로)"
+  type        = string
+  default     = "count"
+}
+
+variable "edge_waf_rate_limit_window_sec" {
+  description = "WAF 요청 수를 세는 구간(초). 60·120·300·600"
+  type        = number
+  default     = 60
+}
+
+variable "edge_waf_rate_limit_per_ip" {
+  description = "WAF IP 하나당 구간 요청 수 한도. 기본 300 (modules/aws/edge/variables.tf 설명 참고)"
+  type        = number
+  default     = 300
+}
+
+variable "edge_waf_rate_limit_total" {
+  description = "WAF 전체(모든 IP 합계) 구간 요청 수 한도. 기본 72000(60초) = 1,200 RPS (k6 18차 실측, modules/aws/edge/variables.tf 설명 참고)"
+  type        = number
+  default     = 72000
+}
+
+variable "edge_waf_login_rate_limit" {
+  description = "WAF POST /login 을 IP 하나가 구간 안에 보낼 수 있는 횟수. 기본 20 (modules/aws/edge/variables.tf 설명 참고)"
+  type        = number
+  default     = 20
+}
+
+variable "edge_waf_login_rate_limit_window_sec" {
+  description = "WAF 로그인 시도 수를 세는 구간(초). 60·120·300·600"
+  type        = number
+  default     = 300
+}
+
+variable "edge_waf_exempt_cidrs" {
+  description = "WAF 예외(모든 규칙 건너뜀) 출발지 IPv4 CIDR = 부하 테스트 k6 출발지. 공개 레포라 커밋하지 않고 -var·tfvars 로만 넘김"
+  type        = list(string)
+  default     = []
+  sensitive   = true
+}
+
 # -----------------------------------------------------------------------------
 # modules/aws/vpn — GCP HA VPN 연결 (값 전달 순서는 modules/aws/vpn/README.md)
 # -----------------------------------------------------------------------------
