@@ -29,6 +29,7 @@ run "rate_login_block" {
   command = plan
   variables {
     waf_rate_limit_mode = "block"
+    notice_bucket_name  = "example-notice"
     waf_logging_enabled = true
     waf_log_bucket_arn  = "arn:aws:s3:::aws-waf-logs-example"
   }
@@ -54,15 +55,38 @@ run "rate_login_too_low" {
   expect_failures = [var.waf_login_rate_limit]
 }
 
-# 전체 한도(21)만 정적 경로를 뺌: /notice/ + /resources/ + /webjars/ 3개를 OR 로 묶어 NOT, IP 별 한도(20)는 /notice/ 만
+# 전체 한도(21)는 정적 경로와 DR 상태 경로를 제외. IP 별 한도(20)는 /notice/ 만
 run "rate_total_excludes_static" {
   command = plan
   assert {
-    condition     = length(one([for r in aws_wafv2_web_acl.cf[0].rule : r.statement[0].rate_based_statement[0].scope_down_statement[0].not_statement[0].statement[0].or_statement[0].statement if r.priority == 21])) == 3
-    error_message = "전체 한도는 /notice/·/resources/·/webjars/ 세 경로를 세지 않아야 합니다."
+    condition     = length(one([for r in aws_wafv2_web_acl.cf[0].rule : r.statement[0].rate_based_statement[0].scope_down_statement[0].not_statement[0].statement[0].or_statement[0].statement if r.priority == 21])) == 4
+    error_message = "전체 한도는 /notice/·/resources/·/webjars/·/dr-health 네 경로를 세지 않아야 합니다."
   }
   assert {
     condition     = length(one([for r in aws_wafv2_web_acl.cf[0].rule : r.statement[0].rate_based_statement[0].scope_down_statement[0].not_statement[0].statement[0].or_statement if r.priority == 20])) == 0
     error_message = "IP 별 한도는 정적 경로를 빼지 않고 /notice/ 만 빼야 합니다."
   }
+}
+
+run "rate_total_excludes_exact_health_probe" {
+  command = plan
+  assert {
+    condition = length(flatten([
+      for r in aws_wafv2_web_acl.cf[0].rule : [
+        for s in r.statement[0].rate_based_statement[0].scope_down_statement[0].not_statement[0].statement[0].or_statement[0].statement :
+        [for b in s.byte_match_statement : b if b.search_string == "/dr-health" && b.positional_constraint == "EXACTLY"]
+      ] if r.priority == 21
+    ])) == 1
+    error_message = "DR 상태 경로는 EXACTLY 로 제외해야 합니다."
+  }
+}
+
+run "rate_block_requires_notice_bucket" {
+  command = plan
+  variables {
+    waf_rate_limit_mode = "block"
+    waf_logging_enabled = true
+    waf_log_bucket_arn  = "arn:aws:s3:::aws-waf-logs-example"
+  }
+  expect_failures = [var.waf_rate_limit_mode]
 }

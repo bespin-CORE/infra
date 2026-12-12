@@ -50,6 +50,7 @@ resource "aws_wafv2_ip_set" "exempt" {
   scope              = "CLOUDFRONT"
   ip_address_version = "IPV4"
   addresses          = var.waf_exempt_cidrs
+  tags               = local.tags
 }
 
 resource "aws_wafv2_web_acl" "cf" {
@@ -158,6 +159,20 @@ resource "aws_wafv2_web_acl" "cf" {
               not_statement {
                 statement {
                   or_statement {
+                    # DR 경보는 전체 트래픽 제한과 무관하게 오리진 상태를 측정해야 함.
+                    statement {
+                      byte_match_statement {
+                        search_string         = "/dr-health"
+                        positional_constraint = "EXACTLY"
+                        field_to_match {
+                          uri_path {}
+                        }
+                        text_transformation {
+                          priority = 0
+                          type     = "NONE"
+                        }
+                      }
+                    }
                     dynamic "statement" {
                       for_each = local.waf_rate_total_excluded_prefixes
                       content {

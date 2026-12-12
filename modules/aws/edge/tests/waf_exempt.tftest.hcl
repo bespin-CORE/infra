@@ -35,6 +35,10 @@ run "exempt_cidrs_allow_first" {
     error_message = "예외 CIDR 이 있으면 IP 세트가 하나 있어야 합니다."
   }
   assert {
+    condition     = aws_wafv2_ip_set.exempt[0].tags["tier"] == var.tier && aws_wafv2_ip_set.exempt[0].tags["lifecycle"] == var.lifecycle_tag
+    error_message = "예외 IP 세트에 tier·lifecycle 태그가 있어야 합니다."
+  }
+  assert {
     condition     = length([for r in aws_wafv2_web_acl.cf[0].rule : r if r.priority == 5 && length(r.action[0].allow) == 1]) == 1
     error_message = "예외 CIDR 이 있으면 priority 5 allow 규칙이 하나 있어야 합니다."
   }

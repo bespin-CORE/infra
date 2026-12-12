@@ -155,6 +155,11 @@ variable "waf_rate_limit_mode" {
     condition     = var.waf_rate_limit_mode == "count" || var.waf_logging_enabled
     error_message = "waf_rate_limit_mode = block 은 waf_logging_enabled = true 일 때만 사용할 수 있습니다."
   }
+
+  validation {
+    condition     = var.waf_rate_limit_mode == "count" || var.notice_bucket_name != null
+    error_message = "waf_rate_limit_mode = block 은 429 대기 페이지를 제공할 notice_bucket_name 이 필요합니다."
+  }
 }
 
 variable "waf_rate_limit_window_sec" {
