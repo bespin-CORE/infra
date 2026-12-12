@@ -173,7 +173,7 @@ internal·같은 VPC·운영 ALB SG 부착 조건을 지키는지 확인하고, 
 | `waf_rate_limit_window_sec` | `60` | 요청 수를 세는 구간(초). 60·120·300·600 |
 | `waf_rate_limit_per_ip` | `300` | IP 하나당 한도(60초). 페이지 한 번에 요청 4~5건, 활발한 사용자 1명 약 100건/분 + 한 IP 뒤 여러 명 여유 |
 | `waf_rate_limit_total` | `72000` | 전체 한도(60초) = 1,200 RPS. `/notice/`·`/resources/`·`/webjars/`·`/dr-health` 는 세지 않음(동적 요청 기준 = k6 측정과 같음). k6 18차(12/12): large 노드 구성에서 ramp·spike·45분 유지 모두 통과한 운영 목표, 한계는 약 1,300 RPS. GCP 는 미측정이라 같은 값을 쓰되 GCP 실측(k6 2차) 뒤 확인 |
-| `waf_login_rate_limit` · `waf_login_rate_limit_window_sec` | `20` · `300` | `POST /login` 을 IP 하나당 5분에 20번까지(priority 22). 비밀번호 대입 방어, 모드는 `waf_rate_limit_mode` 와 같음 |
+| `waf_login_rate_limit` · `waf_login_rate_limit_window_sec` | `20` · `300` | `POST /login` 을 IP 하나당 5분에 20번까지(priority 22). URI를 URL 디코딩한 뒤 비교해 `/%6cogin`·`/log%69n`도 같은 로그인 한도에 집계. 비밀번호 대입 방어, 모드는 `waf_rate_limit_mode` 와 같음 |
 
 - 기본 한도는 부하 테스트(k6)가 확실히 넘도록 둔 임시 값입니다. count 모드에서 규칙별 걸린 수를 보고 확정합니다.
 - 진행 순서: count 로 부하 테스트(용량·알람·로그) → 한도 확정 → `block` 으로 짧게 동작 확인(429·대기 페이지) → 다시 `count` 로 두고 평소 트래픽으로 오탐 분석 → `block` 전환 (DR 리허설 뒤, 결정 Q45)

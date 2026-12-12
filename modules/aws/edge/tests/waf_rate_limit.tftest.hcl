@@ -55,6 +55,35 @@ run "rate_login_too_low" {
   expect_failures = [var.waf_login_rate_limit]
 }
 
+# /%6cogin·/log%69n 도 /login 으로 비교되도록 URI 디코딩을 유지.
+# mock 은 AWS 요청 매칭을 실행하지 않으므로 계획에 전달되는 URI·method 변환 설정을 검증함.
+run "rate_login_url_decoding" {
+  command = plan
+  assert {
+    condition = toset(flatten([
+      for r in aws_wafv2_web_acl.cf[0].rule : [
+        for s in r.statement[0].rate_based_statement[0].scope_down_statement[0].and_statement[0].statement : [
+          for t in s.byte_match_statement[0].text_transformation : "${t.priority}:${t.type}"
+        ] if s.byte_match_statement[0].search_string == "/login" &&
+        s.byte_match_statement[0].positional_constraint == "EXACTLY" &&
+        length(s.byte_match_statement[0].field_to_match[0].uri_path) == 1
+      ] if r.priority == 22
+    ])) == toset(["0:URL_DECODE"])
+    error_message = "로그인 URI 는 URL_DECODE 후 /login 과 정확히 비교해야 합니다."
+  }
+  assert {
+    condition = toset(flatten([
+      for r in aws_wafv2_web_acl.cf[0].rule : [
+        for s in r.statement[0].rate_based_statement[0].scope_down_statement[0].and_statement[0].statement : [
+          for t in s.byte_match_statement[0].text_transformation : "${t.priority}:${t.type}"
+        ] if s.byte_match_statement[0].search_string == "POST" &&
+        length(s.byte_match_statement[0].field_to_match[0].method) == 1
+      ] if r.priority == 22
+    ])) == toset(["0:NONE"])
+    error_message = "로그인 제한은 HTTP POST 메서드를 변환 없이 비교해야 합니다."
+  }
+}
+
 # 전체 한도(21)는 정적 경로와 DR 상태 경로를 제외. IP 별 한도(20)는 /notice/ 만
 run "rate_total_excludes_static" {
   command = plan

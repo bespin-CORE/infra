@@ -244,7 +244,7 @@ resource "aws_wafv2_web_acl" "cf" {
                 }
                 text_transformation {
                   priority = 0
-                  type     = "NONE"
+                  type     = "URL_DECODE" # /%6cogin 등도 앱이 해석하는 /login 과 같은 한도로 집계
                 }
               }
             }
