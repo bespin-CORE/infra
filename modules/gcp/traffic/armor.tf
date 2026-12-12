@@ -29,8 +29,8 @@ locals {
   #   expr 가 null 이면 모든 요청(SRC_IPS_V1 *), 아니면 그 식에 맞는 요청만 셈
   #   total 은 정적 경로(/resources/·/webjars/)를 뺌: 한도는 앱(WAS) 용량 기준이고 k6 측정 RPS 가 동적 요청이라 같은 기준으로 맞춤
   #   (GCP 는 CDN 이 없어 정적 요청도 WEB 까지 오지만, 정적은 nginx 가 바로 응답하는 작은 부하. 정적 비율은 preview 로그로 확인)
-  #   기본은 로그인(1500) + 전체 ALL(1600). IP별(1610)은 armor_per_ip_limit_enabled = true 일 때만: throttle 의 conform_action 이 allow 라
-  #   먼저 맞는 규칙에서 평가가 끝나, 전체(1600)가 모든 동적 요청에 맞으면 IP별에는 정적 요청만 닿음 (둘을 같이 쓰는 건 의미가 작음)
+  #   기본은 로그인(1500) + 전체 ALL(1600). armor_per_ip_limit_enabled = true 면 전체 대신 IP별(1610)을 만듦.
+  #   conform_action = allow 에서 평가가 끝나므로 전체·IP별은 하나만 선택해야 동적 요청에도 선택한 한도가 적용됨.
   armor_rate_rules = {
     login = {
       priority = 1500, key = "IP", limit = var.armor_login_rate_limit, interval = var.armor_login_rate_limit_interval_sec,
@@ -92,12 +92,15 @@ resource "google_compute_security_policy" "armor" {
     }
   }
 
-  # 요청 수 제한 (throttle, priority 900·910). armor_rate_limit_mode 로 WAF 규칙(armor_mode)과 따로 preview·enforce
+  # 요청 수 제한 (throttle, priority 1500·1600·1610). armor_rate_limit_mode 로 WAF 규칙(armor_mode)과 따로 preview·enforce
   #   enforce 면 초과 요청에 429 → URL map 오류 응답 정책이 대기 페이지(busy.html)로 바꿔 보여 줌 (main.tf)
   #   한도는 부하 테스트로 확정: IP 별 = 사용자 한 명의 정상 사용량, 전체(ALL) = GCP 가 버티는 한도보다 조금 아래
   #   AWS WAF 요청 수 제한(modules/aws/edge/waf.tf)과 같은 기본값 (IP당). 전체는 GCP k6 실측(12/11) 500 RPS
   dynamic "rule" {
-    for_each = { for k, v in local.armor_rate_rules : k => v if k != "per-ip" || var.armor_per_ip_limit_enabled }
+    for_each = {
+      for k, v in local.armor_rate_rules : k => v
+      if k == "login" || (var.armor_per_ip_limit_enabled ? k == "per-ip" : k == "total")
+    }
     content {
       action      = "throttle"
       priority    = rule.value.priority

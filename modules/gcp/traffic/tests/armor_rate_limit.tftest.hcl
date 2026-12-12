@@ -17,6 +17,10 @@ run "rate_limit_default_preview" {
     error_message = "기본 요청 수 제한 throttle 규칙은 로그인·전체 2개여야 합니다 (IP별은 기본 꺼짐)."
   }
   assert {
+    condition     = toset([for r in google_compute_security_policy.armor[0].rule : r.priority if r.action == "throttle"]) == toset([1500, 1600])
+    error_message = "기본 모드는 로그인·전체 제한을 유지하고 IP 별 제한을 만들지 않아야 합니다."
+  }
+  assert {
     condition     = alltrue([for r in google_compute_security_policy.armor[0].rule : r.preview if r.action == "throttle"])
     error_message = "armor_rate_limit_mode 기본값(preview)에서는 요청 수 제한이 preview 여야 합니다."
   }
@@ -111,18 +115,51 @@ run "sqli_csrf_exclusion" {
   }
 }
 
-# IP 별 규칙은 켜야만 생기고(1610), 켜도 전체(1600)보다 뒤
+# IP 별 모드에서는 전체 규칙을 제거해야 동적 요청이 IP 별 규칙까지 도달함.
 run "per_ip_opt_in" {
   command = plan
   variables {
     armor_per_ip_limit_enabled = true
   }
   assert {
-    condition     = length([for r in google_compute_security_policy.armor[0].rule : r if r.action == "throttle"]) == 3
-    error_message = "armor_per_ip_limit_enabled = true 면 throttle 규칙이 로그인·전체·IP별 3개여야 합니다."
+    condition     = toset([for r in google_compute_security_policy.armor[0].rule : r.priority if r.action == "throttle"]) == toset([1500, 1610])
+    error_message = "IP 별 모드는 로그인·IP 별 제한만 만들고 앞선 전체 제한을 제거해야 합니다."
   }
   assert {
     condition     = one([for r in google_compute_security_policy.armor[0].rule : r.rate_limit_options[0].enforce_on_key if r.priority == 1610]) == "IP"
     error_message = "priority 1610 은 IP 별 규칙이어야 합니다."
+  }
+  assert {
+    condition     = one([for r in google_compute_security_policy.armor[0].rule : r.match[0].config[0].src_ip_ranges if r.priority == 1610]) == toset(["*"])
+    error_message = "IP 별 제한은 동적 요청을 포함한 모든 출발지에 적용되어야 합니다."
+  }
+}
+
+run "per_ip_enforce" {
+  command = plan
+  variables {
+    armor_per_ip_limit_enabled = true
+    armor_rate_limit_mode      = "enforce"
+    armor_rate_limit_per_ip    = 123
+    armor_mode                 = "enforce"
+  }
+  assert {
+    condition = alltrue([
+      for r in google_compute_security_policy.armor[0].rule : !r.preview
+      if r.action == "throttle" || r.action == "deny(403)"
+    ])
+    error_message = "IP 별 enforce 모드에서도 WAF·로그인·IP 별 제한이 차단 모드여야 합니다."
+  }
+  assert {
+    condition     = toset([for r in google_compute_security_policy.armor[0].rule : r.priority if r.action == "throttle"]) == toset([1500, 1610])
+    error_message = "enforce 에서도 전체 제한이 IP 별 제한을 가로막으면 안 됩니다."
+  }
+  assert {
+    condition     = one([for r in google_compute_security_policy.armor[0].rule : r.rate_limit_options[0].rate_limit_threshold[0].count if r.priority == 1610]) == 123
+    error_message = "IP 별 모드는 지정한 IP 별 한도를 사용해야 합니다."
+  }
+  assert {
+    condition     = min([for r in google_compute_security_policy.armor[0].rule : r.priority if r.action == "throttle"]...) > max([for r in google_compute_security_policy.armor[0].rule : r.priority if r.action == "deny(403)"]...)
+    error_message = "IP 별 모드에서도 WAF 규칙이 throttle 보다 먼저 평가되어야 합니다."
   }
 }

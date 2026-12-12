@@ -309,7 +309,7 @@ variable "traffic_armor_login_rate_limit_interval_sec" {
 }
 
 variable "traffic_armor_per_ip_limit_enabled" {
-  description = "Cloud Armor IP 별 요청 수 제한을 만들지. 기본 false (modules/gcp/traffic/variables.tf 설명 참고)"
+  description = "Cloud Armor 요청 수 제한 선택. false(기본): 전체 제한, true: 전체 대신 IP 별 제한. 로그인 전용 제한은 유지 (modules/gcp/traffic/variables.tf 설명 참고)"
   type        = bool
   default     = false
 }

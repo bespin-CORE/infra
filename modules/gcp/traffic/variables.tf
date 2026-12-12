@@ -243,7 +243,7 @@ variable "armor_login_rate_limit_interval_sec" {
 }
 
 variable "armor_per_ip_limit_enabled" {
-  description = "IP 별 요청 수 제한(priority 1610) 을 만들지. 기본 false: Cloud Armor 는 한도 안의 요청을 첫 번째로 맞는 throttle 규칙에서 allow 로 끝내서 전체(ALL, 1600)와 같이 쓸 수 없음. 한 IP 가 자원을 독점하는 게 실제로 보이면 켬 (12/12 결정)"
+  description = "요청 수 제한 선택. false(기본): 전체 ALL(priority 1600), true: 전체 대신 IP 별(priority 1610). Cloud Armor throttle 은 allow 에서 평가가 끝나 두 한도를 동시에 적용할 수 없음. 로그인 전용 제한(priority 1500)은 두 모드 모두 유지"
   type        = bool
   default     = false
 }
