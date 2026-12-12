@@ -67,6 +67,14 @@ run "athena_ops_defaults" {
     condition     = length(aws_glue_catalog_table.waf_logs) == 1 && length(aws_athena_named_query.waf_blocked_top_rules) == 1 && length(aws_athena_named_query.waf_false_positive_check) == 1
     error_message = "WAF 버킷이 활성화된 경우 WAF 테이블과 런북 쿼리 2종이 생성되어야 합니다."
   }
+
+  assert {
+    condition = (
+      strcontains(aws_athena_named_query.waf_blocked_top_rules[0].query, "nonterminatingmatchingrules") &&
+      strcontains(aws_athena_named_query.waf_false_positive_check[0].query, "nonterminatingmatchingrules")
+    )
+    error_message = "WAF 런북 쿼리 2종은 count 모드 오탐 분석을 위해 nonterminatingmatchingrules 를 포함해야 합니다."
+  }
 }
 
 # 2) WAF 로그 버킷 비활성 시 WAF 테이블·쿼리는 생성하지 않음

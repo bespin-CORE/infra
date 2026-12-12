@@ -607,53 +607,133 @@ resource "aws_athena_named_query" "alb_slow_api_p95" {
   SQL
 }
 
-# [런북 3] WAF 룰별 차단 Top 10 · 공격 IP/국가
+# [런북 3] WAF 룰별 차단·Count 매칭 Top 30 · 공격 IP/국가
+# - edge_waf_mode = "count" 기본 모드에서는 최상위 action 이 ALLOW 로 기록되고
+#   실제 매칭 룰이 nonterminatingmatchingrules / rulegrouplist[].nonterminatingmatchingrules 에 남으므로 함께 집계
 resource "aws_athena_named_query" "waf_blocked_top_rules" {
   count = var.traffic_enable_waf_bucket ? 1 : 0
 
   name        = "03-waf-blocked-top-rules"
-  description = "[SecOps] 특정 날짜 CloudFront WAF 룰별 차단 건수·공격 IP·국가 상위 집계"
+  description = "[SecOps] 특정 날짜 CloudFront WAF 차단(BLOCK) 및 Count 매칭 룰별 건수·공격 IP·국가 상위 집계"
   workgroup   = aws_athena_workgroup.ops.id
   database    = aws_glue_catalog_database.ops_logs.name
 
   query = <<-SQL
+    WITH matched AS (
+      SELECT
+        action AS match_action,
+        terminatingruleid AS matched_rule_id,
+        httprequest.country AS country,
+        httprequest.clientip AS client_ip
+      FROM waf_logs
+      WHERE day = date_format(current_date, '%Y/%m/%d')
+        AND action = 'BLOCK'
+
+      UNION ALL
+
+      SELECT
+        nt_rule.action AS match_action,
+        nt_rule.ruleid AS matched_rule_id,
+        httprequest.country AS country,
+        httprequest.clientip AS client_ip
+      FROM waf_logs
+      CROSS JOIN UNNEST(nonterminatingmatchingrules) AS t(nt_rule)
+      WHERE day = date_format(current_date, '%Y/%m/%d')
+        AND nt_rule.action = 'COUNT'
+
+      UNION ALL
+
+      SELECT
+        rg_nt_rule.action AS match_action,
+        concat(rule_group.rulegroupid, ':', rg_nt_rule.ruleid) AS matched_rule_id,
+        httprequest.country AS country,
+        httprequest.clientip AS client_ip
+      FROM waf_logs
+      CROSS JOIN UNNEST(rulegrouplist) AS rg(rule_group)
+      CROSS JOIN UNNEST(rule_group.nonterminatingmatchingrules) AS rgn(rg_nt_rule)
+      WHERE day = date_format(current_date, '%Y/%m/%d')
+        AND rg_nt_rule.action = 'COUNT'
+    )
     SELECT
-      action,
-      terminatingruleid,
-      httprequest.country AS country,
-      httprequest.clientip AS client_ip,
+      match_action,
+      matched_rule_id,
+      country,
+      client_ip,
       COUNT(*) AS hit_count
-    FROM waf_logs
-    WHERE day = date_format(current_date, '%Y/%m/%d')
-      AND action IN ('BLOCK', 'COUNT')
+    FROM matched
     GROUP BY 1, 2, 3, 4
     ORDER BY hit_count DESC
     LIMIT 30;
   SQL
 }
 
-# [런북 4] WAF 오탐 의심 요청 상세 조회 (최근 차단/카운트 요청 원문 확인)
+# [런북 4] WAF 오탐 의심 요청 상세 조회 (BLOCK 및 non-terminating COUNT 원문 확인)
 resource "aws_athena_named_query" "waf_false_positive_check" {
   count = var.traffic_enable_waf_bucket ? 1 : 0
 
   name        = "04-waf-false-positive-check"
-  description = "[SecOps] 정상 사용자 오탐 여부 확인용 WAF BLOCK/COUNT 상세 요청 조회"
+  description = "[SecOps] 정상 사용자 오탐 여부 확인용 WAF BLOCK 및 Count 매칭 상세 요청 조회"
   workgroup   = aws_athena_workgroup.ops.id
   database    = aws_glue_catalog_database.ops_logs.name
 
   query = <<-SQL
+    WITH matched AS (
+      SELECT
+        timestamp,
+        action AS match_action,
+        terminatingruleid AS matched_rule_id,
+        httprequest.country AS country,
+        httprequest.clientip AS client_ip,
+        httprequest.httpmethod AS method,
+        httprequest.uri AS uri,
+        httprequest.args AS query_args
+      FROM waf_logs
+      WHERE day = date_format(current_date, '%Y/%m/%d')
+        AND action = 'BLOCK'
+
+      UNION ALL
+
+      SELECT
+        timestamp,
+        nt_rule.action AS match_action,
+        nt_rule.ruleid AS matched_rule_id,
+        httprequest.country AS country,
+        httprequest.clientip AS client_ip,
+        httprequest.httpmethod AS method,
+        httprequest.uri AS uri,
+        httprequest.args AS query_args
+      FROM waf_logs
+      CROSS JOIN UNNEST(nonterminatingmatchingrules) AS t(nt_rule)
+      WHERE day = date_format(current_date, '%Y/%m/%d')
+        AND nt_rule.action = 'COUNT'
+
+      UNION ALL
+
+      SELECT
+        timestamp,
+        rg_nt_rule.action AS match_action,
+        concat(rule_group.rulegroupid, ':', rg_nt_rule.ruleid) AS matched_rule_id,
+        httprequest.country AS country,
+        httprequest.clientip AS client_ip,
+        httprequest.httpmethod AS method,
+        httprequest.uri AS uri,
+        httprequest.args AS query_args
+      FROM waf_logs
+      CROSS JOIN UNNEST(rulegrouplist) AS rg(rule_group)
+      CROSS JOIN UNNEST(rule_group.nonterminatingmatchingrules) AS rgn(rg_nt_rule)
+      WHERE day = date_format(current_date, '%Y/%m/%d')
+        AND rg_nt_rule.action = 'COUNT'
+    )
     SELECT
       from_unixtime(timestamp / 1000) AS event_utc,
-      action,
-      terminatingruleid,
-      httprequest.country AS country,
-      httprequest.clientip AS client_ip,
-      httprequest.httpmethod AS method,
-      httprequest.uri AS uri,
-      httprequest.args AS query_args
-    FROM waf_logs
-    WHERE day = date_format(current_date, '%Y/%m/%d')
-      AND action IN ('BLOCK', 'COUNT')
+      match_action,
+      matched_rule_id,
+      country,
+      client_ip,
+      method,
+      uri,
+      query_args
+    FROM matched
     ORDER BY timestamp DESC
     LIMIT 50;
   SQL
