@@ -5,4 +5,5 @@ modules/aws/edge/notice/index.html text eol=lf
 modules/aws/edge/notice/busy.html text eol=lf
 modules/aws/edge/notice/busy-waf.html text eol=lf
 modules/gcp/traffic/notice/index.html text eol=lf
+modules/gcp/traffic/notice/busy.html text eol=lf
 scripts/probe-victoria-metrics.sh text eol=lf

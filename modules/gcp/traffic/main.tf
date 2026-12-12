@@ -49,6 +49,15 @@ resource "google_storage_bucket_object" "notice_index" {
   cache_control = var.notice_cache_control
 }
 
+# 429 대기 페이지 (공지와 같은 디자인). Cloud Armor 요청 수 제한에 걸리면 URL map 오류 응답 정책이 이 파일을 보여 줌
+resource "google_storage_bucket_object" "notice_busy" {
+  bucket        = google_storage_bucket.notice.name
+  name          = "busy.html"
+  source        = "${path.module}/notice/busy.html"
+  content_type  = "text/html; charset=utf-8"
+  cache_control = var.notice_cache_control
+}
+
 resource "google_compute_backend_bucket" "notice" {
   project     = var.gcp_project_id
   name        = local.n.gcp_notice_backend
@@ -217,6 +226,14 @@ resource "google_compute_url_map" "https" {
         match_response_codes   = ["5xx"]
         path                   = "/${google_storage_bucket_object.notice_index.name}"
         override_response_code = 503
+      }
+
+      # 429 (Cloud Armor 요청 수 제한 초과) → 대기 페이지. 응답 코드는 429 그대로
+      #   앱이 내는 429(예약 동시 처리 초과)도 코드가 같아 이 페이지로 바뀜 (안내 내용은 같은 뜻)
+      error_response_rule {
+        match_response_codes   = ["429"]
+        path                   = "/${google_storage_bucket_object.notice_busy.name}"
+        override_response_code = 429
       }
     }
   }
