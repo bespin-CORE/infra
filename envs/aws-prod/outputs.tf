@@ -279,3 +279,27 @@ output "vpn_vpn_connection_ids" {
 output "vpn_tunnels_for_gcp" {
   value = module.vpn.tunnels_for_gcp
 }
+
+# -----------------------------------------------------------------------------
+# Amazon Athena 운영 로그 분석 (athena-ops.tf)
+# -----------------------------------------------------------------------------
+
+output "athena_ops_workgroup_name" {
+  description = "운영 로그 분석 전용 Athena Workgroup 이름 (쿼리당 1GB 스캔 상한 강제)"
+  value       = aws_athena_workgroup.ops.name
+}
+
+output "athena_ops_glue_database_name" {
+  description = "ALB · CloudFront WAF · CloudTrail 로그 테이블이 등록된 Glue Database 이름"
+  value       = aws_glue_catalog_database.ops_logs.name
+}
+
+output "athena_ops_results_bucket_name" {
+  description = "Athena 쿼리 결과 CSV 저장 전용 S3 버킷 이름 (14일 Lifecycle 자동 삭제)"
+  value       = aws_s3_bucket.athena_results.bucket
+}
+
+output "athena_ops_console_url" {
+  description = "AWS Athena 쿼리 편집기 콘솔 바로가기 URL"
+  value       = "https://${var.aws_region}.console.aws.amazon.com/athena/home?region=${var.aws_region}#/query-editor"
+}
