@@ -81,6 +81,28 @@ locals {
     }]
   }
 
+  # 복제본 2개를 시스템 노드 2대에 1개씩 분리 (한 노드가 죽어도 DNS·HPA 지표·EBS 연결 유지)
+  # - DoNotSchedule: 애드온 기본값은 "가능하면 분산"이라 노드가 1대씩 준비되는 재기동 때 한 노드에 몰림
+  # - minDomains 2: 시스템 노드가 1대뿐이면 두 번째 복제본은 다음 노드가 준비될 때까지 Pending
+  # - matchLabelKeys: 롤링 업데이트 중 새 ReplicaSet 파드끼리만 세어 교체 뒤에도 노드당 1개 유지
+  # - required podAntiAffinity 는 쓰지 않음: affinity 를 넣으면 애드온 기본 nodeAffinity 가 덮어써지고, 복제본을 3개로 늘리면 1개가 뜨지 못함
+  system_pod_spread = {
+    for name, labels in {
+      "coredns"            = { "k8s-app" = "kube-dns" }
+      "metrics-server"     = { "app.kubernetes.io/name" = "metrics-server", "app.kubernetes.io/instance" = "metrics-server" }
+      "ebs-csi-controller" = { "app" = "ebs-csi-controller" }
+      } : name => {
+      topologySpreadConstraints = [{
+        maxSkew           = 1
+        minDomains        = 2
+        topologyKey       = "kubernetes.io/hostname"
+        whenUnsatisfiable = "DoNotSchedule"
+        labelSelector     = { matchLabels = labels }
+        matchLabelKeys    = ["pod-template-hash"]
+      }]
+    }
+  }
+
   # Karpenter 중단 처리 이벤트 → SQS
   karpenter_events = {
     spot      = { source = ["aws.ec2"], detail_type = ["EC2 Spot Instance Interruption Warning"] }

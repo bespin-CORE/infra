@@ -134,7 +134,7 @@ resource "aws_eks_addon" "coredns" {
   addon_version               = lookup(var.addon_versions, "coredns", null)
   resolve_conflicts_on_create = "OVERWRITE"
   resolve_conflicts_on_update = "OVERWRITE"
-  configuration_values        = jsonencode(local.system_pod_placement)
+  configuration_values        = jsonencode(merge(local.system_pod_placement, local.system_pod_spread["coredns"]))
   tags                        = merge(local.tags, { Name = "${local.cluster_name}-addon-coredns" })
 
   depends_on = [aws_eks_node_group.system]
@@ -146,7 +146,7 @@ resource "aws_eks_addon" "metrics_server" {
   addon_version               = lookup(var.addon_versions, "metrics-server", null)
   resolve_conflicts_on_create = "OVERWRITE"
   resolve_conflicts_on_update = "OVERWRITE"
-  configuration_values        = jsonencode(local.system_pod_placement)
+  configuration_values        = jsonencode(merge(local.system_pod_placement, local.system_pod_spread["metrics-server"]))
   tags                        = merge(local.tags, { Name = "${local.cluster_name}-addon-metrics-server" })
 
   depends_on = [aws_eks_node_group.system]
@@ -189,7 +189,7 @@ resource "aws_eks_addon" "ebs_csi" {
   }
 
   # 컨트롤러만 시스템 노드에. 노드 DaemonSet은 기본으로 모든 테인트를 견딤
-  configuration_values = jsonencode({ controller = local.system_pod_placement })
+  configuration_values = jsonencode({ controller = merge(local.system_pod_placement, local.system_pod_spread["ebs-csi-controller"]) })
 
   tags = merge(local.tags, { Name = "${local.cluster_name}-addon-ebs-csi" })
 
