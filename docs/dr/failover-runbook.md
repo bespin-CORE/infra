@@ -93,7 +93,7 @@ aws ec2 describe-availability-zones --region ap-northeast-2 \
 | 2-2 | GKE 기동 (2-1 직후) | 진행자 | 1·3 | web HEALTHY 2개 |
 | 2-3 | AWS 상태 기록 (쓰기 차단 불가) | 승인자 | – | "서울 응답 없음, 차단 불가" 기록 |
 | 2-4 | Route 53 전환 | 진행자 | 2 | `dig` → GCP LB IP (GCP 공지 페이지) |
-| 2-5 | 복제 지연 기록 | 진행자 | 4 | T0 직전 지연 값 기록 (= RPO) |
+| 2-5 | 복제 지연 기록 | 진행자 | 4 | T0 직전 지연 값·측정 시각 기록 (= RPO 추정) |
 | 2-6 | Cloud SQL 승격 | 진행자 | 4 | `read_only = 0` (목표 5분) |
 | 2-7 | 백업·PITR 켜기 | 진행자 | 4 | `True True db-custom-1-3840` |
 | 2-8 | 앱 ↔ DB 연동 확인 | 진행자 | 4 | `dr.` `/dr-health` UP |
@@ -123,7 +123,7 @@ kubectl -n vetcore-prod scale deploy vetcore-web vetcore-was --replicas=2
 
 리전 장애에서는 서울 EKS·SSM에 접속할 수 없어 **AWS 쓰기 차단(KEDA 일시정지)을 할 수 없음**. 하지 않고 기록만 남김.
 
-- 사용자 쓰기: 서울이 응답하지 않아 쓰기가 되지 않음. 2-4 뒤에는 사용자가 GCP로 감 → 따로 막지 않아도 됨
+- 사용자 쓰기: 서울이 응답하지 않아 쓰기가 되지 않음. 2-4 뒤에는 사용자가 GCP로 감. 단 DNS 전환은 쓰기 차단이 아님: CloudFront에 남은 연결·DNS 캐시로 일부 요청이 계속 CloudFront → AWS로 갈 수 있음 → **서울 복구 직후 AWS WAS 0(3-1) 전까지 예약 쓰기도 소량 AWS RDS에 들어갈 수 있음** (알려진 한계, TTL 60초·복구까지 시간이 길어 가능성은 낮음)
 - 스케줄러 쓰기 (메일 `MailDispatcher`·`ReminderJob`, 앱의 스케줄러는 메일 관련뿐): 장애 중에는 서울이 죽어 실행되지 않음. **서울이 복구된 직후 AWS WAS 0(3-1) 전까지 짧은 시간 동안 메일이 나갈 수 있음** (중복 메일, 취소된 예약의 알림) → 알려진 한계 (팀 공지). 예약 등 다른 데이터에는 영향 없음. RDS `mail_outbox` 변경은 페일백 때 Cloud SQL 덤프로 복원하면서 덮어써짐
 - 완료 기준: Slack에 "서울 응답 없음, AWS 쓰기 차단 불가 (서울 복구 시 첫 작업으로 AWS WAS 0)" + 시각
 
@@ -152,7 +152,7 @@ kubectl -n vetcore-prod scale deploy vetcore-web vetcore-was --replicas=2
 DMS 원본(RDS)이 응답하지 않아 복제 지연은 더 줄지 않음. **0을 기다리지 않고**, T0 직전 값을 기록한 뒤 바로 승격.
 
 1. 스크립트가 Cloud Monitoring `replica_lag`에서 **T0 직전 마지막 값**을 읽어 기록 (T0는 타임라인 또는 `T0_AT`, 없으면 입력). 장애 뒤에는 지표가 끊기거나 값이 커질 수 있으므로 T0 직전 값을 씀
-2. 이 값이 이번 장애의 **RPO** (60초 이하면 RPO 1분 이내 달성)
+2. 이 값은 **RPO 추정**: `replica_lag`는 복제본이 받은 트랜잭션의 적용 지연이라, 원본에서 커밋됐지만 복제본에 도착하지 못한 변경은 나타나지 않음. 스크립트는 값과 **측정 시각**(T0 몇 초 전 값인지)을 같이 기록. 60초 이하면 "RPO 1분 이내 추정", 확정은 정합성 확인으로 함
 - 완료 기준: "T0 직전 지연 N초" 기록
 
 ### 2-6. Cloud SQL 승격 — 진행자
@@ -219,7 +219,7 @@ gcloud database-migration migration-jobs promote vetcore-gcp-prod-sec-db-dms-job
 
 - 상태 기록: Route 53 전환용 헬스체크를 CLI로 바꿈 (2-4, aws-prod state와 다름), GKE replicas를 kubectl로 바꿈 (2-2, Git과 다름 → Sync 금지 유지), gcp-prod `-target` apply 두 번 (2-7, 2-10)
 - `-target`을 쓴 두 gcp-prod apply → 장애 정리 후 `-target` 없이 전체 plan으로 남은 차이 확인
-- 측정값 기록: 각 단계 시작·끝, T0 직전 복제 지연(RPO), 승격 소요, 2-7 apply 소요, 첫 백업 소요, GKE Ready까지, 전체 RTO
+- 측정값 기록: 각 단계 시작·끝, T0 직전 복제 지연·측정 시각(RPO 추정), 승격 소요, 2-7 apply 소요, 첫 백업 소요, GKE Ready까지, 전체 RTO
 - `modules/gcp/db` README "확인 필요"의 승격 후 항목 채우기
 
 ### 3-1. 서울 복구 시 첫 작업 — 진행자 (다른 어떤 작업보다 먼저)
@@ -236,7 +236,7 @@ gcloud database-migration migration-jobs promote vetcore-gcp-prod-sec-db-dms-job
 
     - `kubectl scale` 금지 (KEDA가 되돌림)
 2. aws-prod plan은 전환 `-var` 두 개를 붙여 실행하고, Route 53 쪽이 `terraform_data.dr_switch_guard` 외에 바뀌지 않는지 확인 (2-4에서 CLI로 바꾼 값과 맞춤)
-3. 복구 순간부터 WAS 0까지 나간 메일이 있는지 기록 (알려진 한계, 2-3). RDS 쪽 변경은 페일백 복원 때 덮어써짐
+3. 복구 순간부터 WAS 0까지 나간 메일·AWS에 들어온 예약 쓰기가 있는지 기록 (알려진 한계, 2-3). RDS 쪽 변경은 페일백 복원 때 덮어써짐
 - 완료 기준: AWS WAS 파드 0개, 시각 기록 (서울 복구 시각과의 차이 = 공백 시간) → 승인자에게 보고
 
 ---

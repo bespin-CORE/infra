@@ -168,9 +168,12 @@ tf_changes() {
     | jq -r '.resource_changes[] | select(.change.actions != ["no-op"] and .change.actions != ["read"]) | "\(.address) \(.change.actions|join(","))"'
 }
 # tf_check <dir> <plan> <허용 정규식> <필수 정규식(없으면 "")>
+#   검사한 변경 목록은 TF_CH 에 남김 (부르는 쪽이 다시 terraform show 하지 않도록)
 tf_check() {
   local dir=$1 plan=$2 allow=$3 need=$4 ch bad
-  ch=$(tf_changes "$dir" "$plan")
+  TF_CH=""
+  ch=$(tf_changes "$dir" "$plan") || { rm -f "$INFRA/$dir/$plan"; die "plan 검사 실패 (terraform show·jq) → 변경 없음으로 보지 않고 중단"; }
+  TF_CH="$ch"
   bad=$(echo "$ch" | grep -vE "$allow" | grep -v '^$' || true)
   if [ -n "$bad" ]; then
     echo "${C_R}예상 밖 변경:${C_0}"; echo "$bad" | sed 's/^/    /'

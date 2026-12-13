@@ -127,11 +127,18 @@ replica_lag_series() {
 }
 # T0 시각: T0_AT(예: "2026-12-13 10:05:00", 1단계가 알람 시각으로 채움) → 없으면 가장 최근 타임라인 파일의 T0
 #   --from 으로 이어서 실행할 때도 찾도록 날짜로 거르지 않음 (자정을 넘겨도 됨)
+#   이번 실행이 아닌 파일의 T0 는 다른 리허설 것일 수 있어 시각·파일을 보여 주고 확인 받음 (아니면 빈 값 → 직접 입력)
 t0_at() {
   if [ -n "${T0_AT:-}" ]; then echo "$T0_AT"; return; fi
-  local f
+  local f t a
   for f in $(ls -t "$HOME"/dr-logs/failover-*-timeline.txt 2>/dev/null); do
-    grep -m1 '^T0 ' "$f" | awk '{print $2" "$3}' | grep . && return
+    t=$(grep -m1 '^T0 ' "$f" | awk '{print $2" "$3}')
+    [ -n "$t" ] || continue
+    if [ "$f" != "$TIMELINE" ] && [ "${DRY:-0}" != 1 ]; then
+      read -r -p "$(date +%T) ❓ 이전 기록의 T0 를 씁니까? $t ($(basename "$f")) [y/N] " a </dev/tty
+      [ "$a" = y ] || return 0
+    fi
+    echo "$t"; return
   done
 }
 
@@ -353,7 +360,7 @@ header 4 "승격"
       FAILED*) warn "DMS FAILED: 원본 접속 끊김. FAILED 에서 promote 는 미검증" ;;
       *) die "DMS 상태가 승격 가능한 상태가 아님 ($ds)" ;;
     esac
-    # 런북 2-4: 0 을 기다리지 않음. T0 직전 마지막 지연 값을 기록 (= RPO)
+    # 런북 2-5: 0 을 기다리지 않음. T0 직전 마지막 지연 값과 그 측정 시각을 기록 (= RPO 추정, 확정은 정합성 확인)
     T0=$(t0_at)
     if [ -z "$T0" ] && ! dry; then
       read -r -p "$(date +%T) ❓ T0 시각을 입력 (예: $(date '+%F %H:%M')): " T0 </dev/tty
@@ -361,10 +368,14 @@ header 4 "승격"
     if [ -n "$T0" ]; then
       LAG_LINE=$(replica_lag_series "$T0 15 minutes ago" "$T0" | head -1)
       say "T0=$T0  T0 직전 replica_lag: ${LAG_LINE:-값 없음}"
-      LAG=${LAG_LINE##* }
-      if [ -n "$LAG" ] && awk -v l="$LAG" 'BEGIN{exit !(l<=60)}'; then ok "T0 직전 지연 ${LAG}초 ≤ 60초 → RPO 1분 이내"
-      elif [ -n "$LAG" ]; then warn "T0 직전 지연 ${LAG}초 > 60초 → RPO 1분 초과, 승인자 결정"; fi
-      mark LAG_T0 "T0 직전 복제 지연 ${LAG:-없음}초 (RPO)"
+      LAG=${LAG_LINE##* }; LAG_TS=""; LAG_AGE=""
+      if [ -n "$LAG_LINE" ]; then
+        LAG_TS=$(date -d "${LAG_LINE%% *}" '+%F %T')
+        LAG_AGE=$(( $(date -d "$T0" +%s) - $(date -d "$LAG_TS" +%s) ))
+      fi
+      if [ -n "$LAG" ] && awk -v l="$LAG" 'BEGIN{exit !(l<=60)}'; then ok "T0 직전 지연 ${LAG}초 ≤ 60초 (측정 $LAG_TS, T0 ${LAG_AGE}초 전) → RPO 1분 이내 추정"
+      elif [ -n "$LAG" ]; then warn "T0 직전 지연 ${LAG}초 > 60초 (측정 $LAG_TS) → RPO 1분 초과 추정, 승인자 결정"; fi
+      mark LAG_T0 "T0 직전 복제 지연 ${LAG:-없음}초 (측정 ${LAG_TS:-없음}, T0 ${LAG_AGE:-?}초 전, RPO 추정)"
     else
       warn "T0 없음 → RPO 를 기록하지 못함. 나중에 T0_AT=… 로 replica_lag 를 다시 조회"
     fi
@@ -386,7 +397,7 @@ header 4 "승격"
   tf_check envs/gcp-prod dr.tfplan \
     '^(module\.db\.google_database_migration_service_(migration_job\.this|connection_profile\.(rds_source|cloudsql_dest))\[0\] delete|module\.db\.google_monitoring_alert_policy\.replication_lag\[0\] delete|module\.db\.google_sql_database_instance\.standby update)$' \
     ''
-  if [ -n "$(tf_changes envs/gcp-prod dr.tfplan 2>/dev/null)" ]; then
+  if [ -n "$TF_CH" ]; then
     confirm "DMS 작업·연결 프로필 정리를 apply 할까요? Cloud SQL 은 교체·삭제 없음"
     tf_apply envs/gcp-prod dr.tfplan db
   else
@@ -412,10 +423,16 @@ header 5 "앱 전환 serve_app"
   tfvars_set_kv "traffic_serve_app=true"
   if dry; then say "(dry-run) tfvars 를 안 바꿨으므로 url_map plan 에 변경이 없을 수 있음"; fi
   tf_plan envs/gcp-prod app.tfplan "$BASE -target=module.traffic.google_compute_url_map.https"
-  need='url_map\.https update'; dry && need=''
+  # apply 뒤 확인 전에 멈췄다가 --from 5 로 다시 오면 변경이 없음 → URL map 이 이미 앱이면 통과
+  APP_DONE=0; [ "$(url_map_target 2>/dev/null)" = "$LB_BS" ] && APP_DONE=1
+  need='url_map\.https update'; { dry || [ "$APP_DONE" = 1 ]; } && need=''
   tf_check envs/gcp-prod app.tfplan '^module\.traffic\.google_compute_url_map\.https update$' "$need"
-  confirm "apex 를 GKE 앱으로 전환할까요?"
-  tf_apply envs/gcp-prod app.tfplan serve-app
+  if [ "$APP_DONE" = 1 ] && [ -z "$TF_CH" ]; then
+    rm -f "$INFRA/envs/gcp-prod/app.tfplan"; ok "URL map 이 이미 앱($LB_BS)을 가리킴"
+  else
+    confirm "apex 를 GKE 앱으로 전환할까요?"
+    tf_apply envs/gcp-prod app.tfplan serve-app
+  fi
   if ! dry; then
     app_up() { local s; s=$(apex_server); [[ "$s" == nginx* ]]; }
     wait_until 600 10 "apex 가 앱(nginx) 응답" app_up && mark T5 "apex 앱 서비스" || warn "10분 안에 바뀌지 않음 (url-map: $(url_map_target))"
@@ -429,3 +446,4 @@ fi
 echo
 echo "${C_B}==================== 끝 ====================${C_0}"
 [ -f "$TIMELINE" ] && { echo "기록 ($TIMELINE):"; sed 's/^/    /' "$TIMELINE"; }
+exit 0
