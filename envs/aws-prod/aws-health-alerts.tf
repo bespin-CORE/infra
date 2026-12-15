@@ -42,10 +42,6 @@ locals {
   health_alert_topic_arn_seoul     = var.alerts_health_sns_topic_arn != null ? var.alerts_health_sns_topic_arn : var.alerts_critical_sns_topic_arn
   health_alert_topic_arn_us_east_1 = var.alerts_us_east_1_health_sns_topic_arn != null ? var.alerts_us_east_1_health_sns_topic_arn : var.alerts_us_east_1_critical_sns_topic_arn
 
-  # 콘솔의 규칙 설명에 실제 대상을 표시
-  health_alert_topic_label_seoul     = var.alerts_health_sns_topic_arn != null ? "Health" : "Critical"
-  health_alert_topic_label_us_east_1 = var.alerts_us_east_1_health_sns_topic_arn != null ? "Health" : "Critical"
-
   # 서울 주제에 Publish 하는 규칙 (1·3)
   health_alert_seoul_rule_arns = concat(
     aws_cloudwatch_event_rule.aws_health_seoul[*].arn,
@@ -53,6 +49,8 @@ locals {
   )
 }
 
+# [규칙 공통] description 의 "Critical SNS" 는 처음 만들 때의 문구이고, 실제 대상은 아래 target 의 arn 이 기준
+# - 문구를 바꾸면 규칙을 참조하는 Critical 주제 정책까지 plan 에 변경으로 잡히므로 그대로 둠
 # [대상(target) 공통]
 # - target_id 는 Health 주제로 보낼 때도 "critical-sns" 그대로 둠: 값을 바꾸면 대상이 교체(삭제 후 생성)되어 그 사이 이벤트를 놓침
 #   (arn 만 바뀌면 제자리 수정)
@@ -65,7 +63,7 @@ resource "aws_cloudwatch_event_rule" "aws_health_seoul" {
   count = local.health_alert_topic_arn_seoul != null ? 1 : 0
 
   name        = "${local.health_alert_name_prefix}-seoul"
-  description = "AWS Health issue (EC2/ELB/RDS/EKS, ap-northeast-2) -> ${local.health_alert_topic_label_seoul} SNS"
+  description = "AWS Health issue (EC2/ELB/RDS/EKS, ap-northeast-2) -> Critical SNS"
   event_pattern = jsonencode({
     source      = ["aws.health"]
     detail-type = ["AWS Health Event"]
@@ -96,7 +94,7 @@ resource "aws_cloudwatch_event_rule" "aws_health_us_east_1" {
   provider = aws.us_east_1
 
   name        = "${local.health_alert_name_prefix}-global"
-  description = "AWS Health issue (Route 53/CloudFront, us-east-1) -> ${local.health_alert_topic_label_us_east_1} SNS"
+  description = "AWS Health issue (Route 53/CloudFront, us-east-1) -> Critical SNS"
   event_pattern = jsonencode({
     source      = ["aws.health"]
     detail-type = ["AWS Health Event"]
@@ -128,7 +126,7 @@ resource "aws_cloudwatch_event_rule" "aws_health_test" {
   count = local.health_alert_topic_arn_seoul != null ? 1 : 0
 
   name        = "${local.health_alert_name_prefix}-test"
-  description = "DR drill: vetcore.health.test events (aws events put-events) -> ${local.health_alert_topic_label_seoul} SNS"
+  description = "DR drill: vetcore.health.test events (aws events put-events) -> Critical SNS"
   event_pattern = jsonencode({
     source      = ["vetcore.health.test"]
     detail-type = ["AWS Health Event"]
