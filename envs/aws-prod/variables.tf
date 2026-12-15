@@ -527,7 +527,7 @@ variable "vpn_gcp_psa_cidr" {
 # -----------------------------------------------------------------------------
 # 알림 SNS 주제 (DR 알림 2단계)
 # - SNS 주제·Amazon Q Developer in chat applications(Slack) 연결은 콘솔에서 이미 만든 것을 씀 (Terraform 이 만들지 않음)
-# - 셋 다 기본값 null: 버킷 tfvars 에 값이 없어도 CI 읽기 전용 plan 이 깨지지 않고, 알림만 꺼진 상태가 됨
+# - 모두 기본값 null: 버킷 tfvars 에 값이 없어도 CI 읽기 전용 plan 이 깨지지 않고, 알림만 꺼진 상태가 됨
 # - 실제 ARN(계정 ID 포함)은 버킷 tfvars 에만 넣고 레포에는 커밋하지 않음
 # -----------------------------------------------------------------------------
 variable "alerts_warning_sns_topic_arn" {
@@ -542,7 +542,7 @@ variable "alerts_warning_sns_topic_arn" {
 }
 
 variable "alerts_critical_sns_topic_arn" {
-  description = "서울(ap-northeast-2) Critical SNS 주제 ARN. AWS Health(EC2·ELB·RDS·EKS) 규칙과 시연용 규칙의 대상. null 이면 규칙을 만들지 않음. 값이 있으면 이 주제의 정책을 Terraform 이 관리함 (aws-health-alerts.tf)"
+  description = "서울(ap-northeast-2) Critical SNS 주제 ARN. alerts_health_sns_topic_arn 이 null 일 때 AWS Health(EC2·ELB·RDS·EKS) 규칙과 시연용 규칙의 대상. 둘 다 null 이면 규칙을 만들지 않음. 값이 있으면 이 주제의 정책을 Terraform 이 관리함 (aws-health-alerts.tf)"
   type        = string
   default     = null
 
@@ -553,13 +553,47 @@ variable "alerts_critical_sns_topic_arn" {
 }
 
 variable "alerts_us_east_1_critical_sns_topic_arn" {
-  description = "us-east-1 Critical SNS 주제 ARN. Route 53 HealthCheckStatus 알람과 AWS Health(ROUTE53·CLOUDFRONT) 규칙의 대상. victoria_metrics_probe 에 쓰는 기존 us-east-1 주제를 그대로 써도 됨. null 이면 알람은 알림 없이 두고 규칙은 만들지 않음. 값이 있으면 이 주제의 정책을 Terraform 이 관리함"
+  description = "us-east-1 Critical SNS 주제 ARN. Route 53 HealthCheckStatus 알람의 대상이고, alerts_us_east_1_health_sns_topic_arn 이 null 이면 AWS Health(ROUTE53·CLOUDFRONT) 규칙의 대상도 됨. victoria_metrics_probe 에 쓰는 기존 us-east-1 주제를 그대로 써도 됨. null 이면 알람은 알림 없이 두고, 두 변수 모두 null 이면 규칙은 만들지 않음. 값이 있으면 이 주제의 정책을 Terraform 이 관리함"
   type        = string
   default     = null
 
   validation {
     condition     = var.alerts_us_east_1_critical_sns_topic_arn == null || can(regex("^arn:aws:sns:us-east-1:[0-9]{12}:[A-Za-z0-9_-]{1,256}$", var.alerts_us_east_1_critical_sns_topic_arn))
     error_message = "alerts_us_east_1_critical_sns_topic_arn 은 us-east-1 의 표준 SNS 주제 ARN 이어야 합니다."
+  }
+}
+
+variable "alerts_health_sns_topic_arn" {
+  description = "서울(ap-northeast-2) AWS Health 전용 SNS 주제 ARN. AWS Health(EC2·ELB·RDS·EKS) 규칙과 시연용 규칙의 대상. AWS Health(CSP 장애)를 우리 서비스 알림과 다른 Slack 채널로 나누기 위함. null 이면 alerts_critical_sns_topic_arn 으로 보냄. 값이 있으면 이 주제의 정책을 Terraform 이 관리함 (aws-health-alerts.tf)"
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.alerts_health_sns_topic_arn == null || can(regex("^arn:aws:sns:ap-northeast-2:[0-9]{12}:[A-Za-z0-9_-]{1,256}$", var.alerts_health_sns_topic_arn))
+    error_message = "alerts_health_sns_topic_arn 은 ap-northeast-2 의 표준 SNS 주제 ARN 이어야 합니다."
+  }
+
+  # 같은 주제를 넣으면 정책 리소스 2개가 한 주제를 관리하게 되고, 나중에 null 로 되돌릴 때 Critical 의 EventBridge 허용까지 지워짐
+  validation {
+    condition     = var.alerts_health_sns_topic_arn == null || var.alerts_health_sns_topic_arn != var.alerts_critical_sns_topic_arn
+    error_message = "alerts_health_sns_topic_arn 에는 alerts_critical_sns_topic_arn 과 다른 주제를 넣어야 합니다."
+  }
+}
+
+variable "alerts_us_east_1_health_sns_topic_arn" {
+  description = "us-east-1 AWS Health 전용 SNS 주제 ARN. AWS Health(ROUTE53·CLOUDFRONT) 규칙의 대상 (Route 53 HealthCheckStatus 알람은 Critical 에 그대로 남음). AWS Health(CSP 장애)를 우리 서비스 알림과 다른 Slack 채널로 나누기 위함. null 이면 alerts_us_east_1_critical_sns_topic_arn 으로 보냄. 값이 있으면 이 주제의 정책을 Terraform 이 관리함 (aws-health-alerts.tf)"
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.alerts_us_east_1_health_sns_topic_arn == null || can(regex("^arn:aws:sns:us-east-1:[0-9]{12}:[A-Za-z0-9_-]{1,256}$", var.alerts_us_east_1_health_sns_topic_arn))
+    error_message = "alerts_us_east_1_health_sns_topic_arn 은 us-east-1 의 표준 SNS 주제 ARN 이어야 합니다."
+  }
+
+  # 같은 주제를 넣으면 정책 리소스 2개가 한 주제를 관리하게 되고, 나중에 null 로 되돌릴 때 Critical 의 EventBridge 허용까지 지워짐
+  validation {
+    condition     = var.alerts_us_east_1_health_sns_topic_arn == null || var.alerts_us_east_1_health_sns_topic_arn != var.alerts_us_east_1_critical_sns_topic_arn
+    error_message = "alerts_us_east_1_health_sns_topic_arn 에는 alerts_us_east_1_critical_sns_topic_arn 과 다른 주제를 넣어야 합니다."
   }
 }
 

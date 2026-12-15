@@ -13,12 +13,20 @@
 # 서울 Warning: RDS·Valkey CloudWatch 알람 4종씩
 # alerts_warning_sns_topic_arn = "arn:aws:sns:ap-northeast-2:<ACCOUNT_ID>:<WARNING_TOPIC_NAME>"
 
-# 서울 Critical: AWS Health(EC2·ELB·RDS·EKS) + 시연용 규칙. 값을 넣으면 이 주제 정책을 Terraform 이 관리
+# 서울 Critical: 서울 Health 주제(아래)가 없을 때 AWS Health(EC2·ELB·RDS·EKS) + 시연용 규칙을 대신 받음. 값을 넣으면 이 주제 정책을 Terraform 이 관리
 # alerts_critical_sns_topic_arn = "arn:aws:sns:ap-northeast-2:<ACCOUNT_ID>:<CRITICAL_TOPIC_NAME>"
 
-# us-east-1 Critical: Route 53 HealthCheckStatus 알람 + AWS Health(ROUTE53·CLOUDFRONT)
+# us-east-1 Critical: Route 53 HealthCheckStatus 알람. us-east-1 Health 주제(아래)가 없으면 AWS Health(ROUTE53·CLOUDFRONT)도 받음
 # - victoria_metrics_probe.sns_topic_arn 에 쓰는 기존 us-east-1 Critical 주제를 그대로 써도 됨
 # alerts_us_east_1_critical_sns_topic_arn = "arn:aws:sns:us-east-1:<ACCOUNT_ID>:<US_EAST_1_CRITICAL_TOPIC_NAME>"
+
+# AWS Health 전용 (CSP 장애를 우리 서비스 알림과 다른 Slack 채널로 분리). 비워 두면 같은 리전 Critical 로 감
+# - 주제를 만들고 Slack 채널에 연결한 뒤에 넣을 것. Critical 과 같은 주제는 넣을 수 없음. 값을 넣으면 이 주제 정책을 Terraform 이 관리
+# 서울 Health: AWS Health(EC2·ELB·RDS·EKS) + 시연용 규칙
+# alerts_health_sns_topic_arn = "arn:aws:sns:ap-northeast-2:<ACCOUNT_ID>:<HEALTH_TOPIC_NAME>"
+
+# us-east-1 Health: AWS Health(ROUTE53·CLOUDFRONT)
+# alerts_us_east_1_health_sns_topic_arn = "arn:aws:sns:us-east-1:<ACCOUNT_ID>:<US_EAST_1_HEALTH_TOPIC_NAME>"
 
 # -----------------------------------------------------------------------------
 # 노드·알람용 헬스체크 (teardown / bring-up 때 바꾸는 값, README "NAT 끄기·켜기 순서")
