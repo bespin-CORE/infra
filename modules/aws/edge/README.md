@@ -162,6 +162,7 @@ internal·같은 VPC·운영 ALB SG 부착 조건을 지키는지 확인하고, 
 | 30 | `AWSManagedRulesCommonRuleSet` | OWASP 일반 (XSS, LFI, 본문 8KB 초과 등) | 700 |
 | 40 | `AWSManagedRulesKnownBadInputsRuleSet` | Log4Shell 등 알려진 공격 패턴 | 200 |
 | 50 | `AWSManagedRulesSQLiRuleSet` | SQL 인젝션 | 200 |
+| 60 | `AWSManagedRulesUnixRuleSet` | OS 명령 주입 (`;whoami` 같은 셸 명령, 쿼리·본문·헤더) | 100 |
 
 ### 요청 수 제한 (priority 20·21)
 
