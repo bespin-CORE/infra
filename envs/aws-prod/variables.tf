@@ -617,3 +617,20 @@ variable "athena_results_force_destroy" {
   type        = bool
   default     = false
 }
+
+variable "vpc_enable_flow_logs" {
+  description = "VPC Flow Logs 를 서울 통합 로그 버킷(vpc-flow/)으로 수집할지 여부"
+  type        = bool
+  default     = true
+}
+
+variable "vpc_flow_log_traffic_type" {
+  description = "Flow Logs 수집 대상: REJECT(거부만, 기본·비용 최소) · ACCEPT · ALL"
+  type        = string
+  default     = "REJECT"
+
+  validation {
+    condition     = contains(["REJECT", "ACCEPT", "ALL"], var.vpc_flow_log_traffic_type)
+    error_message = "vpc_flow_log_traffic_type 은 REJECT, ACCEPT, ALL 중 하나여야 합니다."
+  }
+}
