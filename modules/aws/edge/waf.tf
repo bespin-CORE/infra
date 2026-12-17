@@ -31,12 +31,13 @@ locals {
     rate-total = { priority = 21, name = "RateLimitTotal", key = "CONSTANT", limit = var.waf_rate_limit_total, exclude_static = true }
   }
 
-  # AWS 관리형 규칙 그룹 (priority 순서대로 평가). WCU 합계 약 1,125 (기본 한도 1,500 안)
+  # AWS 관리형 규칙 그룹 (priority 순서대로 평가). WCU 합계 약 1,225 (기본 한도 1,500 안)
   waf_managed_rule_groups = {
     ip_reputation    = { priority = 10, name = "AWSManagedRulesAmazonIpReputationList" } # 25 WCU: 알려진 악성 IP·봇
     common           = { priority = 30, name = "AWSManagedRulesCommonRuleSet" }          # 700 WCU: OWASP 일반 (XSS, LFI, 본문 크기 등)
     known_bad_inputs = { priority = 40, name = "AWSManagedRulesKnownBadInputsRuleSet" }  # 200 WCU: Log4Shell 등 알려진 공격 패턴
     sqli             = { priority = 50, name = "AWSManagedRulesSQLiRuleSet" }            # 200 WCU: SQL 인젝션
+    unix             = { priority = 60, name = "AWSManagedRulesUnixRuleSet" }            # 100 WCU: OS 명령 주입 (UNIXShellCommandsVariables 쿼리·본문·헤더)
   }
 }
 
