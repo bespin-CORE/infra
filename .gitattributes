@@ -7,3 +7,15 @@ modules/aws/edge/notice/busy-waf.html text eol=lf
 modules/gcp/traffic/notice/index.html text eol=lf
 modules/gcp/traffic/notice/busy.html text eol=lf
 scripts/probe-victoria-metrics.sh text eol=lf
+
+# Terraform 코드·스크립트 전체도 LF 로 고정 (12/17 CRLF 체크아웃에서 apply 해 Athena 쿼리·EventBridge 템플릿이 CRLF 로 들어가 drift 가 남음)
+# - heredoc(<<-SQL, <<-EOT)·file()·user_data 는 줄바꿈까지 값에 들어가므로, Windows(autocrlf=true) 에서도 LF 로 체크아웃해야 함
+*.tf text eol=lf
+*.tfvars text eol=lf
+*.hcl text eol=lf
+*.sh text eol=lf
+*.json text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.html text eol=lf
+Makefile text eol=lf
